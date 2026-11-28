@@ -12,7 +12,7 @@ Tokens are the unit everywhere: input, output, cache write and cache read togeth
 
 - **The verdict:** one sentence for the weekly limit most in danger, and how much a day would last. It gives one run-out time, rounded to the half hour, and the rulers, the charts and the sidebar say the same.
 - **A ruler for each limit:** the weekly limits (Claude, then Codex), then shorter windows such as five hours when there is a reading. Its length is the limit: the colored segments are what each project used, the hatch is what this pace will still burn, the line is where an even pace would be now, and the ticks are the midnights (the hours, in a short window).
-- **The weekly charts:** one for each agent with a reading, side by side from 900 px of width and taking turns below it. The used line passes through the readings on record; beside it are the even pace and where this pace ends. Nights from midnight to 08:00 are shaded and not counted as usable time.
+- **The weekly charts:** one for each agent with a reading, side by side from 900 px of width and taking turns below it. Each chart shows the recorded usage, an even pace and the projection at the week's average pace. When recent readings show a rise of at least two percentage points over at least 20 minutes, a second dashed line shows when that pace would hit 100%. It appears when the limit would run out within eight hours of the latest reading and before the weekly reset. The weekly average counts usable time from 08:00 to midnight. Nights are shaded.
 - **Burning now:** under each chart, the projects that used that agent in the last hour, with their tokens and their share of the limit an hour, sessions outside Herdr included. Its heading says what 1% of that week costs.
 
 ## Where it went

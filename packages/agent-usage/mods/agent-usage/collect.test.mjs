@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { prepare, weekView } from './reduce.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(HERE, 'collect.mjs');
@@ -445,7 +446,7 @@ test('limits', () => {
     primary: { pct: 9, windowMinutes: 10080, resets: 1795969395000 },
     secondary: { pct: 20, windowMinutes: 300, resets: 1795600000000 },
     // 4, 5 and 6 inside one hour are one point; the repeat of 6 is no rise.
-    week: { pct: 9, resets: 1795969395000, trail: [[Date.parse('2026-11-20T09:02:00Z'), 6], [Date.parse('2026-11-21T10:05:00Z'), 9]], restarts: [] },
+    week: { pct: 9, resets: 1795969395000, trail: [[Date.parse('2026-11-20T09:02:00Z'), 6], [Date.parse('2026-11-21T10:05:00Z'), 9]], restarts: [], samples: [] },
     weeks: [],
   });
 });
@@ -782,6 +783,31 @@ test('Codex estimates: priced when printed, from history too, never kept there',
   assert.equal(top.tok, 3_500_000);
 });
 
+test('Codex chart projects a same-hour spike from weekly readings alongside its average pace', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-burst-'));
+  const file = path.join(home, '.codex', 'sessions', '2026', '11', '24', 'r-spike.jsonl');
+  const at = Date.parse('2026-11-24T11:50:00Z');
+  const minute = 60000;
+  const reading = (ago, pct) => tokenCount(new Date(at - ago * minute).toISOString(), null, null, {
+    secondary: { used_percent: pct, window_minutes: 10080, resets_at: at / 1000 + 2 * 86400 },
+  });
+  put(file, jl(reading(48, 22), reading(30, 22), reading(25, 21), reading(23, 5), reading(10, 28), reading(0, 32)));
+  const chart = (now, flags) => {
+    const doc = run(home, ['--now', String(now), ...flags]);
+    return weekView(prepare([{ machine: null, doc }], now), now, 'codex');
+  };
+  for (const flags of [['--no-state'], [], []]) {
+    const w = chart(at, flags);
+    // The unchanged reading half an hour ago gives the baseline. The lower readings are noise.
+    assert.deepEqual(w.burst, { perHour: 20, runsOutAt: at + 204 * minute });
+    assert.equal(w.projection.at(-1)[0], w.end);
+    assert.ok(w.projection.at(-1)[1] < 100);
+  }
+  assert.equal(chart(at + 91 * minute, []).burst, null);
+  fs.appendFileSync(file, jl(reading(-30, 32)));
+  assert.equal(chart(at + 30 * minute, []).burst, null);
+});
+
 test('Codex: a reading three points under or more is a reset once one ten minutes on is as low', () => {
   const h = makeHome();
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-state-'));
@@ -808,20 +834,22 @@ test('Codex: a reading three points under or more is a reset once one ten minute
     tokenCount('2026-11-22T09:10:00Z', null, null, RL(1, { limit_id: 'codex_bengalfox', limit_name: 'GPT-5.3-Codex-Spark' })),
   ));
   const at = (iso) => Date.parse(iso);
+  const read = (flags) => run(h.home, [...flags, '--now', String(at('2026-11-22T09:00:00Z'))]).limits.codex;
   const want = {
     pct: 6, resets: 1795969395000, restarts: [[at('2026-11-22T08:06:00Z'), 9]],
     trail: [[at('2026-11-20T09:02:00Z'), 6], [at('2026-11-21T10:05:00Z'), 9], [at('2026-11-22T08:06:00Z'), 3], [at('2026-11-22T08:20:00Z'), 4], [at('2026-11-22T08:50:00Z'), 6]],
+    samples: [[at('2026-11-22T08:06:00Z'), 3], [at('2026-11-22T08:20:00Z'), 4], [at('2026-11-22T08:40:00Z'), 5], [at('2026-11-22T08:50:00Z'), 6]],
   };
-  const d = run(h.home, ['--no-state']).limits.codex;
+  const d = read(['--no-state']);
   assert.deepEqual(d.week, want);
   assert.deepEqual([d.at, d.primary.pct], [at('2026-11-22T08:50:00Z'), 6]);
   // Kept in limits.json and read again with the transcripts, it says the same, and so it does
   // once the older transcripts are gone.
-  assert.deepEqual(run(h.home, ['--state', state]).limits.codex.week, want);
-  assert.deepEqual(run(h.home, ['--state', state]).limits.codex.week, want);
+  assert.deepEqual(read(['--state', state]).week, want);
+  assert.deepEqual(read(['--state', state]).week, want);
   fs.rmSync(path.join(h.home, '.codex', 'sessions', '2026', '11', '20'), { recursive: true, force: true });
   fs.rmSync(path.join(h.home, '.codex', 'sessions', '2026', '11', '21'), { recursive: true, force: true });
-  assert.deepEqual(run(h.home, ['--state', state]).limits.codex.week, want);
+  assert.deepEqual(read(['--state', state]).week, want);
 });
 
 test('Codex: servers that disagree turn by turn are no reset', () => {

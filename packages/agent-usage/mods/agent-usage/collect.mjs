@@ -27,7 +27,7 @@
 //   limits    claude: the statusline's reading as believed (claudeStep), its trail, its restarts
 //             (resets of the limit inside the window) and earlier weeks; codex: the newest
 //             rate_limits (primary, secondary, plan) and, for its weekly window, the reading, the
-//             trail of the readings and its restarts (week: { pct, resets, trail, restarts },
+//             hourly trail, recent samples and its restarts (week: { pct, resets, trail, samples, restarts },
 //             codexTrail) and the earlier weeks' peaks (weeks)
 //   top       the TOP_MOST biggest sessions by tokens of the last TOP_DAYS, both agents
 //   recent    what each project spent in the last 60 and 15 minutes (replies, tokens, cost)
@@ -47,6 +47,7 @@ const TOP_MOST = 60;
 // resets_at jitters by a few seconds between readings, and once was seen 90 minutes off.
 const CODEX_JITTER_MS = 3 * 3600000;
 const CODEX_WEEK_MIN = 10080;
+const CODEX_SAMPLE_MS = 90 * 60000; // Recent weekly readings for pace.js burn().
 const PUNCH_DAYS = 28; // `punch`: this many full days before today, and today
 const RECENT_MS = 60 * 60000; // `recent`: the projects with a reply this recent
 const RECENT_SHORT_MS = 15 * 60000;
@@ -817,9 +818,16 @@ const round6 = (x) => Math.round(x * 1e6) / 1e6;
 // weeks of readings no reset was found that way. A reset is a restart [the time of the first low
 // reading, the reading before it], and two points that a later rise never moves (the first low
 // reading and the one that confirmed it), so the trail read again says the same.
-// → { trail, restarts, pct: the reading believed, the last point's }
-function codexTrail(points) {
-  const trail = [], restarts = [];
+// Keep recent readings, including flat ones, for the chart's burst projection. One per minute
+// bounds the snapshot even when many sessions report the same account limit.
+function codexTrail(points, now = Infinity) {
+  const trail = [], restarts = [], samples = [];
+  const sample = (ts, pct) => {
+    if (ts < now - CODEX_SAMPLE_MS || ts > now) return;
+    const last = samples[samples.length - 1];
+    if (last && Math.floor(last[0] / 60000) === Math.floor(ts / 60000)) samples.pop();
+    samples.push([ts, pct]);
+  };
   let fixed = -1, pend = null;
   for (const [ts, pct] of [...points].sort((a, b) => a[0] - b[0])) {
     const last = trail[trail.length - 1];
@@ -828,17 +836,21 @@ function codexTrail(points) {
       else if (ts - pend[0] >= CONFIRM_MS) {
         restarts.push([pend[0], last[1]]);
         trail.push([pend[0], pend[1]], [ts, Math.max(pct, pend[1])]);
+        samples.length = 0;
+        sample(pend[0], pend[1]);
+        sample(ts, Math.max(pct, pend[1]));
         fixed = trail.length - 1;
         pend = null;
       }
       continue;
     }
     pend = null;
+    if (!last || pct >= last[1]) sample(ts, pct);
     if (last && pct <= last[1]) continue;
     if (last && trail.length - 1 !== fixed && Math.floor(ts / 3600000) === Math.floor(last[0] / 3600000)) { last[0] = ts; last[1] = pct; continue; }
     trail.push([ts, pct]);
   }
-  return { trail, restarts, pct: trail.length ? trail[trail.length - 1][1] : null };
+  return { trail, restarts, samples, pct: trail.length ? trail[trail.length - 1][1] : null };
 }
 
 // A Codex reading of a model's own limit (Spark's: a limit_name, a limit_id other than codex),
@@ -1133,7 +1145,7 @@ function finish(col, sources, home, now) {
       if (!win) { win = { resets, points: [] }; codexWindows.push(win); }
       win.points.push([ts, pct]);
     }
-    for (const win of codexWindows) Object.assign(win, codexTrail(win.points));
+    for (const win of codexWindows) Object.assign(win, codexTrail(win.points, now));
     if (newest) {
       const w = (p) => (p && typeof p === 'object' ? {
         pct: typeof p.used_percent === 'number' ? p.used_percent : null,
@@ -1144,7 +1156,7 @@ function finish(col, sources, home, now) {
       const wk = [codexLimits.primary, codexLimits.secondary].find((x) => x && x.windowMinutes === CODEX_WEEK_MIN && x.resets !== null && x.pct !== null);
       const win = wk ? codexWindows.find((x) => Math.abs(x.resets - wk.resets) <= CODEX_JITTER_MS) : null;
       if (wk && win) {
-        codexLimits.week = { pct: win.pct, resets: wk.resets, trail: win.trail, restarts: win.restarts };
+        codexLimits.week = { pct: win.pct, resets: wk.resets, trail: win.trail, restarts: win.restarts, samples: win.samples };
         win.current = true;
       }
       codexLimits.weeks = [];
@@ -1372,7 +1384,7 @@ function readState(file, empty) {
 const bigger = (a, b) => a.n > b.n || (a.n === b.n && a.in + a.out + a.cr + a.cw > b.in + b.out + b.cr + b.cw);
 
 // Merges settled days into history and returns rows and sessions to show.
-function history(stateDir, res, limits, codex) {
+function history(stateDir, res, limits, codex, now) {
   const settled = dayShift(res.today, -SETTLED_DAYS);
   const daily = new Map();
   for (const r of res.rows) {
@@ -1416,14 +1428,15 @@ function history(stateDir, res, limits, codex) {
     for (const win of res.codexWindows || []) {
       const k = Object.keys(xweeks).find((x) => Math.abs(Number(x) - win.resets) <= CODEX_JITTER_MS) ?? String(win.resets);
       const old = pairs(xweeks[k]);
-      const merged = codexTrail([...old, ...win.trail]);
+      const merged = win.current ? codexTrail([...old, ...win.points], now)
+        : codexTrail([...old, ...win.trail]);
       if (JSON.stringify(merged.trail) !== JSON.stringify(xweeks[k])) { xweeks[k] = merged.trail; lchanged = true; }
       if (win.current) { xkey = k; xnow = merged; }
     }
     const xkeys = Object.keys(xweeks).sort((a, b) => Number(a) - Number(b));
     while (xkeys.length > TRAIL_WEEKS) { delete xweeks[xkeys.shift()]; lchanged = true; }
     if (codex) {
-      if (codex.week && xnow) Object.assign(codex.week, { trail: xnow.trail, restarts: xnow.restarts, pct: xnow.pct });
+      if (codex.week && xnow) Object.assign(codex.week, xnow);
       codex.weeks = earlierWeeks(xweeks, xkey);
     }
     let key = null;
@@ -1521,7 +1534,7 @@ async function main(argv) {
   let rows = res.rows;
   let sessions = res.sessions;
   if (stateDir) {
-    try { ({ rows, sessions } = history(stateDir, res, limits, codex)); } catch (e) {
+    try { ({ rows, sessions } = history(stateDir, res, limits, codex, now)); } catch (e) {
       process.stderr.write(`collect: history not kept: ${e.message}\n`);
     }
   }

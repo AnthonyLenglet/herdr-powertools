@@ -355,7 +355,7 @@ const C_PEAKS = [84, 100, 71, 38, 79, 88, 66, 73, 100, 62, 70]; // k = 1, 2, ...
 const claudeWeeks = { [String(C_RESETS)]: cTrail };
 C_PEAKS.forEach((peak, i) => { const r = C_RESETS - (i + 1) * WEEK; claudeWeeks[String(r)] = syntheticTrail(r, peak, 'claude'); });
 
-// Codex: the window began 3.9 days ago; comfortably on pace (~58% projected), around 34%.
+// Codex is on pace for about 58% over the week, with a 12-point spike in its last hour.
 const X_START = Math.round((NOW - 3.9 * DAY) / MIN) * MIN + 17_000;
 const X_RESETS = X_START + WEEK;
 const X_PCT = clamp(Math.round(58 * paceFraction(X_START, X_RESETS)), 25, 45);
@@ -363,11 +363,16 @@ const X_PEAKS = [62, 74, 100, 58, 81, 29, 69, 77, 64, 86, 71];
 const xEvents = codex.flatMap((s) => s.all);
 const Wx = cumulative(xEvents.map((e) => [e.ts, e.cost]));
 const xLast = Math.max(...xEvents.map((e) => e.ts));
+const xBurstStart = xLast - HOUR;
+function codexWeekPct(ts) {
+  if (ts >= xBurstStart) return X_PCT - 12 + Math.round(12 * (ts - xBurstStart) / HOUR);
+  return Math.round((X_PCT - 12) * Wx(X_START, ts) / (Wx(X_START, xBurstStart) || 1));
+}
 // Only the weekly window: the pictures show no five-hour limits.
 function codexLimits(e) {
   const k = Math.floor((X_RESETS - 1 - e.ts) / WEEK);
   const R = X_RESETS - k * WEEK;
-  const pct = k === 0 ? Math.round(X_PCT * Wx(X_START, e.ts) / (Wx(X_START, xLast) || 1))
+  const pct = k === 0 ? codexWeekPct(e.ts)
     : Math.round(X_PEAKS[k - 1] * Wx(R - WEEK, e.ts) / (Wx(R - WEEK, R) || 1));
   const jitter = Math.floor(rng(`jit:${e.ts}`)() * 9) - 4;
   return {
