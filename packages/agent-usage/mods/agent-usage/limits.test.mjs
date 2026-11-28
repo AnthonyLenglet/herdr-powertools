@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from './limits.js';
+import { burn, WEEK_MS } from './pace.js';
 
 const H = 3_600_000, DAY = 86_400_000;
 const resets = new Date(2026, 10, 29, 6, 0).getTime(); // Sunday 06:00
@@ -57,37 +58,24 @@ test('Codex in the widget: a lower reading is held, and believed ten minutes on'
   assert.equal(pick({ at: now, r: { pct: 2, resets: resets + 7 * DAY } }, snap), 2);
 });
 
-test('the verdict in each case', () => {
-  const v = (pct) => L.verdict({ pct, resets, samples: [] }, now, now);
-  assert.equal(v(20).level, 'ok');
-  assert.match(v(20).one, /^Claude is on pace to end the week at \d+%\.$/);
-  assert.match(v(20).two, /^Using [\d.]+% a day\. Up to [\d.]+% would last\.$/);
-  assert.equal(v(45).level, 'tight');
-  assert.match(v(45).two, /^Using [\d.]+% a day\. [\d.]+% would last\.$/);
-  assert.equal(v(70).level, 'over');
-  assert.match(v(70).one, /^Claude runs dry (today|tomorrow|\w+day) around \d\d:(00|30), (\d+d )?\d+h before the reset\.$/);
-  assert.match(v(70).two, /^Using [\d.]+% a day\. [\d.]+% would last\.$/);
-  assert.equal(v(100).one, "Claude's week is dry.");
-  assert.equal(v(100).two, 'Resets Sunday 06:00, in 3d 19h.');
-  assert.equal(L.verdict(null, now, now).one, 'No limit reading yet.');
-});
+test('Claude and Codex each get the forecast for their own weekly ruler', () => {
+  for (const name of ['Claude', 'Codex']) {
+    const forecast = (pct, burst) => L.verdict(name, L.limitBlock(pct, resets, WEEK_MS, now), burst, now);
+    assert.match(forecast(20).one, new RegExp('^' + name + ' is on pace for '));
+    assert.match(forecast(20).two, /Up to [\d.]+% would last/);
+    assert.match(forecast(45).two, /^Using [\d.]+% a day\. [\d.]+% would last\./);
+    assert.deepEqual(forecast(100), { one: name + "'s week is dry.", two: 'Resets Sunday 06:00, in 3d 19h.' });
 
-test('a burst is the second line; the first keeps the weekly pace\'s time', () => {
-  const week = { pct: 80, resets, samples: [[now - 50 * 60_000, 70], [now - 30 * 60_000, 74]] };
-  const v = L.verdict(week, now - 60_000, now);
-  const calm = L.verdict({ ...week, samples: [] }, now - 60_000, now);
-  assert.ok(v.burst);
-  assert.equal(v.one, calm.one);
-  assert.match(v.two, /^Last hour: [\d.]+% an hour, dry by \d\d:\d\d at that rate\.$/);
-});
-
-test('the run-out time is said to the half hour, the same in the verdict and the glances', () => {
-  const b = L.limitBlock(70, resets, 7 * DAY, now);
-  const r = L.dryAt(b.pace.runsOutAt);
-  assert.equal(r % (30 * 60_000), 0);
-  assert.ok(Math.abs(r - b.pace.runsOutAt) <= 15 * 60_000);
-  assert.ok(L.verdict({ pct: 70, resets, samples: [] }, now, now).one.includes(`around ${L.clock(r)}`));
-  assert.equal(L.short(b, now), `dry ${L.shortWhen(r, now).split(' ')[0]} ~${L.clock(r)}`);
+    const b = L.limitBlock(70, resets, WEEK_MS, now);
+    const r = L.dryAt(b.pace.runsOutAt);
+    assert.equal(r % (30 * 60_000), 0);
+    assert.ok(Math.abs(r - b.pace.runsOutAt) <= 15 * 60_000);
+    assert.equal(forecast(70).one, name + ' runs ' + L.short(b, now) + '.');
+    assert.match(forecast(70).two, /before reset\. Using /);
+    const burst = burn({ pct: 70, resets, samples: [[now - H, 61]] }, now, now);
+    assert.equal(forecast(70, burst).one, forecast(70).one);
+    assert.match(forecast(70, burst).two, /Last hour 9%\/h, dry by 14:20/);
+  }
 });
 
 test('a block: the even point, the words, the short words', () => {
@@ -115,20 +103,50 @@ test('words for spans', () => {
   assert.equal(L.span(3 * DAY + 19 * H + 5 * 60_000), '3d 19h');
 });
 
-test('two weekly limits: the one most in danger speaks; both on pace share the first line', () => {
-  const week = (pct) => ({ pct, resets, samples: [] });
-  const two = (a, b) => L.judge([{ agent: 'claude', name: 'Claude', week: week(a), at: now }, { agent: 'codex', name: 'Codex', week: week(b), at: now }], now);
-  const dry = two(20, 70);
-  assert.equal(dry.agent, 'codex');
-  assert.match(dry.one, /^Codex runs dry /);
-  assert.equal(dry.one, L.verdict(week(70), now, now).one.replace('Claude', 'Codex'));
-  const calm = two(20, 5);
-  assert.equal(calm.level, 'ok');
-  assert.match(calm.one, /^Claude is on pace to end the week at \d+%, Codex at \d+%\.$/);
-  assert.equal(two(5, 20).agent, 'codex'); // the higher projection first
-  assert.match(two(45, 5).one, /^Claude is on pace to end the week at \d+%\.$/); // tight: Claude alone
-  assert.equal(two(100, 70).one, "Claude's week is dry.");
-  assert.equal(L.judge([{ agent: 'codex', name: 'Codex', week: null, at: now }], now).level, 'none');
-  const order = L.byDanger([L.limitBlock(20, resets, 7 * DAY, now), L.limitBlock(100, resets, 7 * DAY, now), L.limitBlock(70, resets, 7 * DAY, now)]);
-  assert.deepEqual(order.map((b) => b.pct), [100, 70, 20]);
+test('each widget row speaks for its own most urgent window', () => {
+  const week = (pct) => ({ pct, resets, at: now });
+  const rows = L.widgetRows(week(100), { week: { ...week(70), samples: [[now - H, 60]] } }, now);
+  assert.deepEqual(rows.map((r) => [r.agent, r.words, r.rate]), [
+    ['claude', 'dry until Sun 06:00', null],
+    ['codex', L.short(L.limitBlock(70, resets, WEEK_MS, now), now), '10%/h'],
+  ]);
+  const five = { pct: 100, resets: now + 2 * H, windowMs: 5 * H };
+  const mixed = L.widgetRows({ ...week(20), at: now - 7 * H }, { week: week(20), short: five }, now);
+  assert.match(mixed[0].words, /^as of /);
+  assert.equal(mixed[1].label, 'Codex 5h');
+  assert.equal(mixed[1].words, 'dry until today 13:00');
+  assert.ok(!mixed[1].old);
+  assert.deepEqual(L.widgetRows(null, { week: week(20) }, now).map((r) => r.agent), ['codex']);
+  assert.deepEqual(L.widgetRows(week(20), null, now).map((r) => r.agent), ['claude']);
+  assert.deepEqual(L.widgetRows(null, { week: { pct: 70, resets: now } }, now), []);
+});
+
+test('the shared widget note previews either agent and restores its default on exit', () => {
+  const week = (pct) => ({ pct, resets, at: now });
+  const dry = L.widgetRows(week(100), { week: week(20) }, now);
+  assert.equal(L.widgetForecast(dry, null), dry[0]);
+  assert.equal(L.widgetForecast(dry, 'codex'), dry[1]);
+  assert.equal(L.widgetForecast(dry, 'claude'), dry[0]);
+  const reversed = L.widgetRows(week(20), { week: week(100) }, now);
+  assert.equal(L.widgetForecast(reversed, null), reversed[1]);
+  const calm = L.widgetRows(week(20), { week: week(5) }, now);
+  assert.equal(L.widgetForecast(calm, null).words, 'both on pace');
+  assert.equal(L.widgetForecast(calm, 'codex'), calm[1]);
+  assert.equal(L.widgetForecast(calm, null).words, 'both on pace');
+  const single = L.widgetRows(null, { week: week(100) }, now);
+  assert.equal(L.widgetForecast(single, 'claude'), single[0]);
+});
+
+test('the widget builds a Codex burst from accepted replies and forgets earlier windows and restarts', () => {
+  const week = { pct: 70, resets };
+  const at = now - H;
+  const first = L.sampledCodexWeek({ pct: 60, resets }, at, [], null);
+  const saved = { resets: resets + 1000, samples: [[at - H, 10], [at, 60]] };
+  const live = L.sampledCodexWeek(week, now, [first, saved], null);
+  assert.deepEqual(live.samples, [[at, 60], [now, 70]]);
+  assert.equal(burn(live, live.at, now).perHour, 10);
+  const newer = L.sampledCodexWeek({ ...week, resets: resets + WEEK_MS }, now, [live], null);
+  assert.deepEqual(newer.samples, [[now, 70]]);
+  const cut = L.sampledCodexWeek(week, now, [live], { at: now - H / 2, resets });
+  assert.equal(burn(cut, cut.at, now), null);
 });

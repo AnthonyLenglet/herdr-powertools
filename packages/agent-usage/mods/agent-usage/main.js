@@ -11,7 +11,7 @@
 //   relink()    which projects are open spaces: by the live folders of their panes only
 //   palette()   one color a project, the same everywhere on the page
 //   reading()   the verdict, the rulers (one per limit) and the limit in focus
-//   headline()  the verdict's two sentences
+//   headline()  one weekly forecast per agent
 //   rulers(), ruler(): one budget ruler a limit, all alike
 //   fit()       the layout for the dialog's size: charts side by side or tabbed, three lower
 //               columns or two, the year in one row or two, and the heights
@@ -31,8 +31,8 @@ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, readTextFile, writeTextFile, home, appHome, checking, machines, spaces, panes, agents, theme, settings, shared, setShared, run, props, nextCommand, closeOverlay, window as app } from "herdr";
 import { prepare, weekView, rangeView, yearView, burning, tokens, weekSpan, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
-import { HOUR_MS, localMidnight, nextLocalMidnight, usableStart, WEEK_MS, formatRate, evenAt } from "./pace.js";
-import { judge, limitBlock, paceWords, levelColor, dayWord, clock, dur, dryAt, byDanger, shortWhen as whenShort } from "./limits.js";
+import { HOUR_MS, localMidnight, nextLocalMidnight, usableStart, WEEK_MS, evenAt } from "./pace.js";
+import { verdict, limitBlock, paceWords, levelColor, dayWord, clock, dur, dryAt, byDanger, shortWhen as whenShort } from "./limits.js";
 import Glance, { agentIcon, publishLimits } from "./glance.js";
 import * as alias from "./alias.js";
 
@@ -71,7 +71,7 @@ const ROW_H_ = 20;
 const PAD = 24;
 const HEAD_H = 44;
 // The verdict: its height, the colored bar at its left included.
-const HEADLINE_H = 76;
+const HEADLINE_H = 76, STACKED_HEADLINE_H = 112;
 // A ruler: its name row, the bar, the ruler under it; the space between two.
 const NAME_H = 24, BAR_H = 26, TICKS_H = 14, RULER_GAP = 10;
 const RULER_H = NAME_H + 4 + BAR_H + 5 + TICKS_H;
@@ -601,14 +601,15 @@ export default class Usage extends View {
     const now = s?.at ?? Date.now();
     const weeks = s?.weeks ?? {};
     const lx = s?.codex;
-    const limits = [];
+    const verdicts = [];
     const rulers = [];
     for (const agent of ["claude", "codex"]) {
       const w = weeks[agent];
       if (!w || w.none) continue;
-      limits.push({ agent, name: AGENTS[agent], week: { pct: w.pct, resets: w.end, samples: w.samples ?? [] }, at: w.at });
       const b = limitBlock(w.pct, w.end, WEEK_MS, now);
-      if (b) rulers.push({ id: `${agent}-week`, agent, week: true, name: `${AGENTS[agent]} week`, plan: agent === "codex" ? plan(lx?.plan) : null, block: b, view: w });
+      if (!b) continue;
+      verdicts.push({ agent, level: b.level, ...verdict(AGENTS[agent], b, w.burst, now) });
+      rulers.push({ id: `${agent}-week`, agent, week: true, name: `${AGENTS[agent]} week`, plan: agent === "codex" ? plan(lx?.plan) : null, block: b, view: w });
     }
     // The shorter windows, when there is a reading of one.
     const fh = weeks.claude?.fiveHour;
@@ -621,10 +622,9 @@ export default class Usage extends View {
       const b = limitBlock(x.pct, x.resets, x.windowMinutes * 60_000, now);
       if (b) rulers.push({ id: `codex-${x.windowMinutes}`, agent: "codex", week: false, name: x.windowMinutes === 300 ? "Codex 5 hours" : `Codex ${dur(x.windowMinutes * 60_000)}`, plan: null, block: b, windowMs: x.windowMinutes * 60_000 });
     }
-    const verdict = s ? judge(limits, now) : null;
     const weekly = rulers.filter((r) => r.week);
     const worst = byDanger(weekly)[0]?.agent ?? Object.keys(weeks)[0] ?? "claude";
-    this.memo = { key, verdict, rulers, worst };
+    this.memo = { key, verdicts, rulers, worst };
     return this.memo;
   }
 
@@ -647,10 +647,9 @@ export default class Usage extends View {
     const el = h_flex().flex_none().h(HEAD_H).px(PAD).gap(14).items_center()
       .child(div().text_size(SECTION).font_semibold().child("Agent Usage"));
     if (working > 0) {
-      const burst = this.reading().verdict?.burst;
       el.child(h_flex().gap(7).items_center().text_size(BODY).text_color(t.muted)
         .child(div().size(6).rounded(3).flex_none().bg(t.working).loop("opacity", { from: 0.25, to: 1, period: 1600 }))
-        .child(div().child(`${working} ${working === 1 ? "agent" : "agents"} working${burst ? `, ${formatRate(burst.perHour)}% an hour` : ""}`)));
+        .child(div().child(`${working} ${working === 1 ? "agent" : "agents"} working`)));
     }
     el.child(div().flex_1());
     const hidden = this.hidden();
@@ -677,17 +676,23 @@ export default class Usage extends View {
 
   // ---------------------------------------------------------------- the verdict
 
-  headline(t) {
-    const v = this.snap ? this.reading().verdict : { level: "none", one: this.failed ? "No figures yet." : "Reading transcripts…", two: "" };
-    // Claude's reading older than STALE_DIM is drawn dim, as the sidebar draws it.
-    const stale = v.agent === "claude" && (this.age() ?? 0) > STALE_DIM;
-    // Smaller when narrow, so the first sentence stays on one line.
-    const size = (this.dims?.width ?? 1280) >= 1000 ? HEADLINE : 22;
-    return h_flex().flex_none().h(HEADLINE_H).px(PAD).pt(6).gap(14).items_start()
-      .child(div().w(3).h(56).flex_none().rounded(1.5).bg(stale ? t.dim : levelColor(v.level, t)))
-      .child(v_flex().gap(6).min_w(0).text_color(stale ? t.dim : t.foreground)
-        .child(div().text_size(size).line_height(1.15).font_semibold().truncate().child(v.one))
-        .child(div().text_size(BODY).text_color(stale ? t.dim : t.muted).child(v.two || " ")));
+  headline(t, lay) {
+    const notes = this.reading().verdicts;
+    const row = (lay.stackNotes ? v_flex() : h_flex()).flex_none().min_h(lay.headlineH)
+      .px(PAD).pt(6).pb(10).gap(lay.stackNotes ? 8 : CHART_GAP);
+    const size = lay.stackNotes ? 19 : lay.W >= 1100 ? HEADLINE : 22;
+    const draw = (v) => {
+      const stale = v.agent === "claude" && (this.age() ?? 0) > STALE_DIM;
+      const note = h_flex().min_w(0).gap(10)
+        .child(div().w(3).flex_none().self_stretch().rounded(1.5).bg(stale ? t.dim : levelColor(v.level, t)))
+        .child(v_flex().flex_1().min_w(0).gap(3)
+          .child(div().text_size(size).line_height(1.15).font_semibold().text_color(stale ? t.dim : t.foreground).child(v.one))
+          .when(Boolean(v.two), (d) => d.child(div().text_size(BODY).text_color(stale ? t.dim : t.muted).child(v.two))));
+      return lay.stackNotes ? note : note.flex_1();
+    };
+    if (notes.length) return row.children(notes.map(draw));
+    const one = this.snap ? "No weekly limit reading yet." : this.failed ? "No figures yet." : "Reading transcripts…";
+    return row.child(draw({ level: "none", one }));
   }
 
   // ---------------------------------------------------------------- the rulers
@@ -1755,7 +1760,9 @@ export default class Usage extends View {
     const yearH = 1 + 10 + 15 + 7 * pitch + 5 + 14 + 10 + (yearOne ? 0 : 14 + 28 + 3 * ROW_H);
     const three = W >= THREE_COLUMNS;
     const burn = this.burnLines();
-    const one = HEAD_H + HEADLINE_H + rulersH + CHART_FIXED + burnH(burn) + (this.failed ? 36 : 0);
+    const stackNotes = W < WIDE_CHARTS && this.reading().verdicts.length > 1;
+    const headlineH = stackNotes ? STACKED_HEADLINE_H : HEADLINE_H;
+    const one = HEAD_H + headlineH + rulersH + CHART_FIXED + burnH(burn) + (this.failed ? 36 : 0);
     const spare = H - one - 1 - TOOLBAR_H - yearH;
     let chart, lower;
     if (three && spare >= CHART_MIN + LOWER_MIN) {
@@ -1765,7 +1772,7 @@ export default class Usage extends View {
       chart = clamp(H - one - 6, CHART_MIN, CHART_MAX - 20);
       lower = LOWER_MIN;
     }
-    return { W, H, wide: W >= WIDE_CHARTS, three, yearOne, pitch, earlierW, chart, lower, burn };
+    return { W, H, stackNotes, headlineH, wide: W >= WIDE_CHARTS, three, yearOne, pitch, earlierW, chart, lower, burn };
   }
 
   // Burning now's lines, the same for every chart: as many as the fuller agent has (its rows and
@@ -1814,7 +1821,7 @@ export default class Usage extends View {
           .child("Try again")));
     }
     // Zone one: will it last.
-    body.child(this.headline(t));
+    body.child(this.headline(t, lay));
     body.child(this.rulers(t));
     body.child(this.charts(t, lay));
     // Zone two: where it went. Three columns, or two with Models and Machines under them.

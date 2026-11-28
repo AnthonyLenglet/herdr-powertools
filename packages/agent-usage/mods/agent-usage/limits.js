@@ -6,10 +6,10 @@
 //   codexLast()  the widget's Codex reading of a session file; codexPick() it or the dialog's
 //   limitBlock() one limit: its percentage, the even-pace point, the verdict, the reset
 //   danger()     how bad a block is; byDanger() sorts blocks, the most in danger first
-//   judge()      the dialog's two sentences, for the weekly limit most in danger (verdict(): one)
+//   verdict()    the dialog's two lines for one agent's weekly limit
 //   short()      the sidebar widget's few words
 
-import { pace, verdict as gauge, burn, usableMsBetween, formatBudget, formatRate, WEEK_MS, HOUR_MS, USABLE_DAY_MS, localMidnight } from "./pace.js";
+import { pace, verdict as gauge, burn, BURN_KEEP_MS, usableMsBetween, formatBudget, formatRate, WEEK_MS, HOUR_MS, USABLE_DAY_MS, localMidnight } from "./pace.js";
 
 const DAY_MS = 86_400_000;
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -132,6 +132,23 @@ export function codexPick(a, b, keep) {
   return done(older);
 }
 
+// Recent accepted readings for the widget's weekly burst, from its polls and the collector.
+// A confirmed restart can keep the same reset date. Its first lower reading starts a new series.
+export function sampledCodexWeek(week, at, sources, cut) {
+  if (!week || !Number.isFinite(at)) return week;
+  const same = (x) => x && Math.abs(x.resets - week.resets) <= JITTER;
+  const since = Math.max(at - BURN_KEEP_MS, same(cut) ? cut.at : 0);
+  const points = new Map();
+  for (const source of sources) {
+    if (!same(source)) continue;
+    for (const [time, pct] of source.samples ?? []) {
+      if (time >= since && time <= at && pct <= week.pct) points.set(time, pct);
+    }
+  }
+  points.set(at, week.pct);
+  return { ...week, at, samples: [...points].sort((a, b) => a[0] - b[0]) };
+}
+
 // One limit. `windowMs`: its window. Weeks are measured in usable hours, as the statusline does;
 // a shorter window (five hours) by the clock. → null when there is no reading of this window.
 export function limitBlock(pct, resets, windowMs, now) {
@@ -182,51 +199,25 @@ export function byDanger(list, get = (x) => x.block ?? x) {
   return list.map((x, i) => [x, danger(get(x)), i]).sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1] || a[2] - b[2]).map(([x]) => x);
 }
 
-// The dialog's verdict for the weekly limits: { level, one, two, burst, agent }. `limits`:
-// [{ agent, name, week: { pct, resets, samples }, at }], `at` being when the reading was taken
-// (for the burst). It speaks for the limit most in danger; when none is (all on pace and under
-// the tight mark) and there are two, the first line names both.
-export function judge(limits, now) {
-  const live = limits.filter((l) => l.week && l.week.pct != null && l.week.resets && l.week.resets > now)
-    .map((l) => ({ ...l, block: limitBlock(l.week.pct, l.week.resets, WEEK_MS, now) }));
-  if (!live.length) return { level: "none", one: "No limit reading yet.", two: "The statusline writes one after the next reply." };
-  const [first, ...rest] = byDanger(live);
-  const v = { ...one(first.name, first.week, first.at, now), agent: first.agent };
-  if (v.level === "ok" && rest.length && rest.every((l) => l.block.level === "ok")) {
-    v.one = `${first.name} is on pace to end the week at ${Math.round(first.block.pace.projected)}%, ${rest.map((l) => `${l.name} at ${Math.round(l.block.pace.projected)}%`).join(", ")}.`;
+// One weekly ruler's forecast, using the same recent pace as its chart.
+export function verdict(name, b, burst, now) {
+  if (b.pace.state === "out") {
+    return { one: `${name}'s week is dry.`, two: `Resets ${dayWord(b.resets, now)} ${clock(b.resets)}, in ${dur(b.resets - now)}.` };
   }
-  return v;
-}
-
-// One weekly limit's verdict: { level, one, two }. `week`: { pct, resets, samples } or null.
-export function verdict(week, at, now) {
-  return judge([{ agent: "claude", name: "Claude", week, at }], now);
-}
-
-function one(name, week, at, now) {
-  const b = limitBlock(week.pct, week.resets, WEEK_MS, now);
   const p = b.pace;
-  if (p?.state === "out") {
-    return { level: "out", one: `${name}'s week is dry.`, two: `Resets ${dayWord(week.resets, now)} ${clock(week.resets)}, in ${dur(week.resets - now)}.` };
+  let detail;
+  if (burst) {
+    const time = shortWhen(burst.runsOutAt, now).replace(/^today /, "");
+    detail = `Last hour ${formatRate(burst.perHour)}%/h, dry by ${time} at that rate.`;
+  } else {
+    detail = `Using ${formatRate(perDay(b.pct, b.resets, now))}% a day.`;
+    if (p.budgetPerDay != null) detail += ` ${b.level === "ok" ? "Up to " : ""}${formatBudget(p.budgetPerDay)}% would last.`;
   }
-  const using = formatRate(perDay(week.pct, week.resets, now));
-  const budget = p?.budgetPerDay != null ? formatBudget(p.budgetPerDay) : null;
-  // The run-out time is always the week's average pace's. A burst is the second line only.
-  const bu = burn(week, at ?? now, now);
-  const burstLine = bu ? `Last hour: ${formatRate(bu.perHour)}% an hour, dry by ${shortWhen(bu.runsOutAt, now).replace(/^today /, "")} at that rate.` : null;
-  const end = Math.round(p.projected);
   if (p.runsOutAt) {
     const r = dryAt(p.runsOutAt);
-    return {
-      level: "over", burst: bu,
-      one: `${name} runs dry ${dayWord(r, now)} around ${clock(r)}, ${dur(week.resets - r)} before the reset.`,
-      two: burstLine ?? `Using ${using}% a day.` + (budget ? ` ${budget}% would last.` : ""),
-    };
+    return { one: `${name} runs ${short(b, now)}.`, two: `${dur(b.resets - r)} before reset. ${detail}` };
   }
-  if (b.level === "tight") {
-    return { level: "tight", burst: bu, one: `${name} is on pace to end the week at ${end}%.`, two: burstLine ?? `Using ${using}% a day.` + (budget ? ` ${budget}% would last.` : "") };
-  }
-  return { level: "ok", burst: bu, one: `${name} is on pace to end the week at ${end}%.`, two: burstLine ?? `Using ${using}% a day.` + (budget ? ` Up to ${budget}% would last.` : "") };
+  return { one: `${name} is on pace for ${Math.round(p.projected)}%.`, two: detail };
 }
 
 // The sidebar widget's words: "dry Fri ~11:30", "tight: on pace for 97%", "on pace for 86%",
@@ -238,6 +229,44 @@ export function short(b, now) {
   if (p?.runsOutAt) { const w = shortWhen(dryAt(p.runsOutAt), now).split(" "); return `dry ${w[0]} ~${w[1]}`; }
   if (b.level === "tight") return `tight: on pace for ${Math.round(p.projected)}%`;
   return `on pace for ${Math.round(p?.projected ?? b.pct)}%`;
+}
+
+// One forecast per agent in sidebar order. Each speaks for that agent's most urgent window.
+export function widgetRows(claude, codex, now) {
+  const old = claude?.at != null && now - claude.at > 6 * HOUR_MS;
+  const blocks = [];
+  const add = (agent, label, x, windowMs) => {
+    const b = x ? limitBlock(x.pct, x.resets, windowMs, now) : null;
+    if (b) blocks.push({ agent, label, weekly: windowMs === WEEK_MS, b });
+  };
+  add("claude", "Claude", claude, WEEK_MS);
+  add("claude", "Claude 5h", claude?.fiveHour, 5 * HOUR_MS);
+  add("codex", "Codex", codex?.week, WEEK_MS);
+  if (codex?.short) add("codex", `Codex ${dur(codex.short.windowMs)}`, codex.short, codex.short.windowMs);
+  const ranked = byDanger(blocks, (x) => x.b);
+  const rows = [];
+  for (const agent of ["claude", "codex"]) {
+    const worst = ranked.find((x) => x.agent === agent);
+    if (!worst) continue;
+    const { label, weekly, b } = worst;
+    const stale = agent === "claude" && old;
+    const reading = agent === "claude" ? claude : codex?.week;
+    const bu = weekly && !stale ? burn(reading, reading.at ?? now, now) : null;
+    const words = stale ? `as of ${WEEKDAYS[new Date(claude.at).getDay()]} ${clock(claude.at)}` : short(b, now);
+    rows.push({ agent, label, weekly, primary: worst === ranked[0], pct: Math.round(b.pct), even: Math.round(b.even * 2) / 2,
+      level: b.level, old: stale, words, rate: bu ? `${formatRate(bu.perHour)}%/h` : null });
+  }
+  return rows;
+}
+
+// The footer previews the pointed-at row and returns to the account summary on pointer exit.
+export function widgetForecast(rows, hoveredAgent) {
+  const hovered = rows.find((r) => r.agent === hoveredAgent);
+  if (hovered) return hovered;
+  if (rows.length === 2 && rows.every((r) => !r.old && r.level === "ok" && !r.rate)) {
+    return { agent: null, level: "ok", words: "both on pace" };
+  }
+  return rows.find((r) => r.primary);
 }
 
 // Theme color of a level.

@@ -21,7 +21,7 @@ export const PACE_TIGHT_AT = 85;
 export const PACE_SEGMENTS = 5;
 
 // The burst: the rate of the last stretch, shown only when it empties the limit soon.
-const BURN_KEEP_MS = 90 * 60_000;
+export const BURN_KEEP_MS = 90 * 60_000;
 const BURN_MIN_SPAN_MS = 20 * 60_000;
 const BURN_MIN_RISE = 2;
 const BURN_HORIZON_MS = 8 * HOUR_MS;

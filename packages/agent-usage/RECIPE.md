@@ -6,13 +6,13 @@ See whether Claude Code and Codex will make it to their next reset. The sidebar 
 
 ## What you see
 
-Put a 62 px widget above Spaces. In the dialog, lead with a sentence about the weekly limit most at risk. Give each limit a ruler with colored project segments, a pace marker and a hatched projection. Place the Claude and Codex weekly charts side by side from 900 px and switch between them below that width. Follow them with project, session, model and machine breakdowns and a year of daily cells.
+Put a 62 px widget above Spaces. In the dialog, lead with a forecast for each agent with a weekly reading. Give each a left border in its risk color. Place the forecasts side by side from 900 px and stack them below that width. Give each limit a ruler with colored project segments, a pace marker and a hatched projection. Place the Claude and Codex weekly charts side by side from 900 px and switch between them below that width. Follow them with project, session, model and machine breakdowns and a year of daily cells.
 
 ## How it behaves
 
 On either weekly chart, add a second dashed line when recent limit readings project that usage will reach 100% within eight hours and before the reset.
 
-Click the widget's readings or press Cmd+Shift+U to open the dialog. Click the widget's refresh icon to check both agents immediately. Keys 1 through 4 select the last day, week, month or all history. Click a project to filter, press R to refresh and H to disguise names. Escape clears the filter before closing. Refresh the open dialog every five minutes while Herdr is active, or every two minutes while an agent works. Apply each completed collection to the widget immediately.
+Hover either widget row to show its forecast in the shared bottom line. On pointer exit, restore the most urgent forecast or the joint on-pace summary. Keep the working-agent count and refresh button at the right end of that line. In the collapsed sidebar, show both agents’ icons and percentages with their forecasts on hover. Click the widget's readings or press Cmd+Shift+U to open the dialog. Click the widget's refresh icon to check both agents immediately. Keys 1 through 4 select the last day, week, month or all history. Click a project to filter, press R to refresh and H to disguise names. Escape clears the filter before closing. Refresh the open dialog every five minutes while Herdr is active, or every two minutes while an agent works. Apply each completed collection to the widget immediately.
 
 ## Built from
 

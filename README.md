@@ -37,9 +37,9 @@ The `herdr-powertools` layout puts Editor, Files, Search and Git together on the
 
 ### Agent Usage
 
-**Will the weekly limit last?** One sentence says so for the limit most at risk, Claude's or Codex's, and a ruler for each limit shows which project is spending it.
+**Will the weekly limit last?** Claude and Codex each get a forecast. Their rulers show which projects are spending each limit.
 
-![The Usage dialog: the verdict, a ruler for each limit split by project, and the two weekly charts, with the sidebar widget over it](docs/images/usage.webp)
+![The Usage dialog: a forecast and ruler for each agent split by project, and the two weekly charts, with the sidebar widget over it](docs/images/usage.webp)
 
 - **The week as a chart:** what was used against an even pace, and where this pace ends.
 - **Burning now:** the projects that used an agent in the last hour, and how fast.

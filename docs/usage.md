@@ -2,7 +2,7 @@
 
 How much of the AI agents' limits is used, whether each will last the week, and where the usage went: for Claude Code and Codex, on this Mac and every connected machine. Cmd+Shift+U opens it (or "Usage" in the command palette), and a widget above Spaces shows the same readings at a glance.
 
-![The Usage dialog: a verdict, a ruler for each limit, two weekly charts, then projects, models, sessions and a year calendar](images/usage-whole.webp)
+![The Usage dialog: a forecast and ruler for each agent, two weekly charts, then projects, models, sessions and a year calendar](images/usage-whole.webp)
 
 *The Usage dialog. Every project, session and figure in the picture is made up.*
 
@@ -10,7 +10,7 @@ Tokens are the unit everywhere: input, output, cache write and cache read togeth
 
 ## Will it last
 
-- **The verdict:** one sentence for the weekly limit most in danger, and how much a day would last. It gives one run-out time, rounded to the half hour, and the rulers, the charts and the sidebar say the same.
+- **Weekly forecasts.** Each agent with a weekly reading gets a note with a colored left border showing how close the limit is to running out. It gives the expected usage at reset, when the limit will run dry, or when a dry limit resets. The second line gives the daily budget or a recent surge in usage. The two forecasts sit side by side from 900 px and stack on narrower panels. Each weekly run-out time is rounded to the same half hour on the ruler, chart and sidebar.
 - **A ruler for each limit:** the weekly limits (Claude, then Codex), then shorter windows such as five hours when there is a reading. Its length is the limit: the colored segments are what each project used, the hatch is what this pace will still burn, the line is where an even pace would be now, and the ticks are the midnights (the hours, in a short window).
 - **The weekly charts:** one for each agent with a reading, side by side from 900 px of width and taking turns below it. Each chart shows the recorded usage, an even pace and the projection at the week's average pace. When recent readings show a rise of at least two percentage points over at least 20 minutes, a second dashed line shows when that pace would hit 100%. It appears when the limit would run out within eight hours of the latest reading and before the weekly reset. The weekly average counts usable time from 08:00 to midnight. Nights are shaded.
 - **Burning now:** under each chart, the projects that used that agent in the last hour, with their tokens and their share of the limit an hour, sessions outside Herdr included. Its heading says what 1% of that week costs.
@@ -28,7 +28,7 @@ A calendar of the last twelve months, the busiest day, the active days and the l
 
 ## The sidebar widget
 
-Above Spaces, the widget shows the limit closest to running out for each agent, its even pace and a short verdict. Click the readings to open the dialog. The widget updates whenever the dialog finishes collecting. It also checks Claude's limits every minute and Codex's every five while Herdr is active. Click the refresh icon at the right end of the third line to check both immediately.
+Above Spaces, each agent gets a row for its most urgent limit. The shared note below the bars shows the most urgent forecast, or “both on pace” when both have room and neither shows a recent surge. Hover a row to preview that agent’s note. Moving the pointer away restores the summary. In the collapsed sidebar, hover either logo and percentage for its reading. Click the readings to open the dialog. The widget updates whenever the dialog finishes collecting. It also checks Claude's limits every minute and Codex's every five while Herdr is active. Click the refresh icon next to the working-agent count at the right end of the bottom row to check both immediately.
 
 ## Keys
 
