@@ -7,7 +7,7 @@ description: Herdr update check. Compares this setup's clones and custom mods wi
 
 This setup's mods and layout were built against one Herdr version. Herdr has since updated itself. This skill finds everything in between that bears on the setup and ends in one **report** to the owner.
 
-It reads, and writes in two places only: the scratchpad (outside Claude Code: `$TMPDIR/herdr-update`), and one new entry in `checks.md` next to this file (step 7). Its reads are `gh api`, `diff`, `jq`, `find`, `grep`, `herdr-app --version`, `herdr-app status` and `herdr-app check`. **The run ends with the report.**
+Use the scratchpad (outside Claude Code: `$TMPDIR/herdr-update`) for upstream sources and comparisons. The only repository write during a release check is its entry in `checks.md` (step 7). **The run ends with the report.**
 
 `AGENTS.override.md` is the map of the setup: "What is custom" lists each mod and points to its notes in `docs/agents/`. Those say what the mod is and what it stands on, and their "Behavior to preserve" headings say what must keep working. Read it and every file in `docs/agents/` in full first. Run every command from the Herdr folder (`~/.config/herdr-app`): the paths are relative to it.
 
@@ -18,31 +18,31 @@ It reads, and writes in two places only: the scratchpad (outside Claude Code: `$
 - **Start:** the newer of the two. **Installed:** `herdr-app --version`.
 - **Open items:** every item still under "Open" in any entry of `checks.md`. They are carried into this report as they are, and they don't need checking again.
 
-Fetch these once and save them in the scratchpad:
+If start is the installed version, report the checked version and any open items, then stop before fetching or writing a log entry. Otherwise fetch these once and save them in the scratchpad:
 
 ```sh
 gh api "repos/herdrdev/herdr-app/contents/CHANGELOG.md?ref=v<installed>" -H "Accept: application/vnd.github.raw" > <scratch>/CHANGELOG.md
 gh api "repos/herdrdev/herdr-app/compare/v<start>...v<installed>" > <scratch>/compare.json
 ```
 
-The compare lists at most 300 files and gives no warning when it cuts. If `jq '.files|length'` says 300, compare one version to the next instead, and merge the lists.
-
-If start is the installed version, report that the setup is checked up to it, list the open items, and stop.
+The compare lists at most 300 files and gives no warning when it cuts. If `jq '.files|length'` says 300, use a local diff of the upstream tags in the scratchpad for the full file list and patches.
 
 Done when: start, installed, and every version between them (the `## [x.y.z]` headings of the changelog) are named.
 
 ## 2. Health now
 
-- Herdr restarted into the installed version: `last_run` in `update-notes.json` is the installed version. If it isn't, report that Herdr hasn't restarted yet and skip the rest of this step.
+- Check that `last_run` in `update-notes.json` matches the installed version. If a restart is pending, skip the live checks and give a provisional report from the tagged sources. Defer the log entry until the new version has run so the next check still covers this release.
 - `herdr-app status` shows `"layout": "herdr-powertools"` and `"errors": []`.
 - `find . -maxdepth 2 -name '*.error'` finds nothing (`layout.error`, `keys.error`, `settings.error`, `programs.error`: a file Herdr refused).
+- Run `python3 docs/sync-mods.py --check` before interpreting the runtime checks. Identify any stale runtime copy so its result is attributed to the code actually checked.
 - `herdr-app check mods/<name>` passes for every custom mod listed by `packages/*/mods/*/mod.json`.
+- Record the local `hc --version` separately. Where a release changes a core-dependent feature, identify the required core version and the affected uses, such as Quick Actions background jobs or File Editor’s remote previews.
 
 Done when: each of these has a result, and every custom mod has a pass or fail line with any warnings, quoting the exact error on a fail.
 
 ## 3. The originals
 
-The installed copy of a shipped file is already the new version, so only the start version is fetched:
+After Herdr restarts, use the installed copy as the new version. If the restart is still pending, compare both upstream tags in the scratchpad.
 
 ```sh
 gh api "repos/herdrdev/herdr-app/contents/<original>?ref=v<start>" -H "Accept: application/vnd.github.raw" > <scratch>/<name>.old
@@ -62,6 +62,8 @@ The clones, copied from a shipped file (`rg -l cloned_from packages/*/mods/*/mod
 | `toast-names` | `defaults/mods/toast/main.js` | `mods/toast/main.js` |
 | `herdr-powertools` | `defaults/layouts/main.json` | `layouts/main.json` |
 
+For each original, also follow changes in its manifest, imported helpers and copied assets. Check renamed or removed shipped assets against their consumers in `packages/`, including paths to icons a mod loads directly from Herdr.
+
 The shipped mods that other custom mods stand in for. Nothing was copied from them, but they show what Herdr added that the custom mod lacks:
 
 | Stand-in | `<original>` | Installed copy |
@@ -74,7 +76,7 @@ Done when: every hunk is either a change to port (what it does, where it lands i
 
 ## 4. The changelog
 
-An **item** is one feature or one fix. Take every bullet under `### New` and `### Fixed` (nested bullets too, bold headline or not) of every version after start, up to and including the installed one. Split a bullet that names several features into one item for each. Hold each item against every custom mod, `editor-links` included, and file it under the first of these kinds it fits:
+An **item** is one feature or one fix. Read every release after start through the installed version, including nested bullets, unsectioned bullets and sections besides `New` and `Fixed`. Split a bullet that names several features into one item for each. Hold each item against every custom mod, `editor-links` included, and file it under the first of these kinds it fits:
 
 1. **Moves what a workaround stands on:** it changes something a "Behavior to preserve" item or a "Working here" note relies on. For example: how a mod pane gets the keyboard, key sections and their order, Cmd+F, Cmd+O or Cmd+P, file drags, link detection and what a link handler is given, `exec`, `writeTextFile`, which copies a command reaches, `workspace.panels` and the `changes` block's id, `on_size_change` at a zoom, the time a script may run, `mod.open` and popups. Name the "Behavior to preserve" items to try again.
 2. **Replaces a mod:** Herdr now does what a custom mod does (one in "What is custom"). Say what switching would gain and what it would lose. The owner decides, and a mod stays until they say otherwise.
@@ -89,8 +91,13 @@ The changelog misses things. 0.1.17 changed how a `keys.json` section name is re
 
 - under `defaults/`, `docs/` or `vendor/gpui-kit/`. This includes `defaults/AGENTS.md`, `defaults/herdr.d.ts` and `vendor/gpui-kit/crates/shell/src/typings.rs` (the API and its types: `gpui-kit.d.ts` is written from it), the time limits in `engine/quickjs/sandbox.rs` and `scheduler.rs`, the mods other mods call (`worktree`, opened by `spaces-sidebar/menu.js`) or stand beside (`tabs`), and `defaults/keys*.json`. The owner's `keys.json` is edited, so new default keys never reach it: report every one.
 - `src/keys.rs`, `src/mods.rs`, `src/mod_files.rs`, `src/links.rs`, `src/window.rs`, or under `vendor/gpui-pre/src/`.
+- elsewhere if it implements a dependency in the mod notes. Trace both the existing workaround and any new API that could retire it. Examples include terminal side-button routing for Back and Forward, file drops and folder watches for File Explorer, cancellation of `exec` for Project Search, content-sized cards for `toast-names`, and command delivery to the status and dialog copies of Spotify Mini.
 
-A file whose `patch` is missing (a big diff): fetch it at both tags into the scratchpad and diff them there.
+For a missing or incomplete patch, compare the tagged files in the scratchpad. Use the old path for a rename and the existing side for an addition or deletion. For binary assets, check the asset and its consumers.
+
+On each release check, inspect the Settings implementation (shipped as `frame/settings/main.js`), mod manifest support and the script API at the installed tag. Can a mod add its own section or controls to Herdr’s built-in Settings dialog? If the dialog still accepts only Herdr’s own sections and controls, say so in **Health**. If support was added, cite the extension point under **Lifts a limit** and say which External Apps and Quick Actions controls could move there and whether their existing entry points could open the right section. Use `docs/agents/powertools-settings.md` for the behavior to preserve.
+
+For File Editor’s optional renderer patch, read `docs/native/README.md`. Check the stock renderer for both guide placement on literal tabs and guide continuation on wrapped lines. Run `git apply --check` with the documented patch against clean installed-tag sources in the scratchpad. In **The originals**, report which behaviors upstream provides and whether the patch applies. A clean apply proves only that the hunks fit. If the patch needs porting or retiring, propose the corresponding patch and documentation changes for the owner.
 
 Done when: every change in those files is matched to an item from step 4 or reported as a **silent change**, under the kind it would have had. Every other file in the compare gets one line saying why it doesn't touch the setup.
 
@@ -131,8 +138,9 @@ Every proposed change starts under "Open". The repository is public, so an entry
 Make a proposed change only after the owner names it. Then:
 
 - Port the change into the clone under `packages/`. Run `python3 docs/sync-mods.py`, run `herdr-app check` on the runtime copy and `herdr-app status`, and look with `herdr-app shot`.
+- Run the affected package’s tests and use its mod notes to try interactions beyond the native check’s initial render. For a change to a shared helper, run `python3 docs/check-shared.py` too.
 - For a lifted limit, use what Herdr now gives. Delete the workaround and its note in `AGENTS.override.md` or `docs/agents/`, and its example in step 4 here if it has one.
 - Try again the "Behavior to preserve" items the report named, and say which could not be driven from a shell.
 - In `checks.md`, move the item under "Settled", marked `made` or `declined`.
 
-When no item of an entry is left open, the clones are ported up to its `to` version. Make that the new baseline: replace `from version <old>` in the clone entries of "What is custom" and in the clones' notes in `docs/agents/`, the supported Herdr version in the README's install section, and `(version <old>)` in `NOTICE`. Other version mentions date a fact ("since 0.1.17"): leave them.
+Advance the clone baseline through consecutive settled entries in release order. An earlier open entry holds the baseline at the last fully settled version. Update `from version <old>` in the clone entries of "What is custom" and in the clones' notes in `docs/agents/`, the supported Herdr version in the README's install section, and `(version <old>)` in the clone notices in `NOTICE`. Other version mentions date a fact ("since 0.1.17") or identify a patch target.
