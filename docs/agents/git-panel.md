@@ -6,6 +6,8 @@ The Git Panel replaces Herdr's `changes` view. Its gallery title and panel headi
 
 ## What is where
 
+- The Power Tools tab bar handles Ctrl+Cmd+G (`tabs-names.toggle-git`), so it can show this panel even when the panel itself is hidden. The shortcut works from other panes and switches the Files or Search panel to Git.
+
 - `main.js`: the panel. `refresh()` and `read()` read the repository, and the log again only when `stamp` changed; `history()` makes the graph's rows; `nearEnd()` says the graph is scrolled to within a screen of its end and `loadMore()` reads the next page of the log, once; `graph()`, `graphRow()` and `cell()` draw them; `refs()` is the other view; `detail()`, `work()` and `changed()` are the lower half; `act()` runs a request; `show()` asks the tab's `git-diff` pane for a file and `edit()` its editor; `visible()` says whether the panel is on screen; `survey()` finds the folder's other repositories and `choose()` shows one; `peek()` reads how each stands (branch, files changed, ahead, behind: `stands()`) and `states()` adds the one shown, for the strip under the header (`chip()`, up to `STRIP_MOST` repositories) and the header's list (`menu.js`); `generate()` has the commit message written. After a commit, `offer` turns the Commit button into Push until something else is selected, a message is typed, the branch changes or the push is done.
 - `lanes.js`: which column each commit is in and the lines between them. `git.js`: git's arguments and what its output means. Neither touches the app, so both run under `node`: test a change to them there, against a real `git`.
 - `ops.js` runs panel writes and receives requests from menus and dialogs. `git-guard.js` supplies the checkout and ref checks that the diff pane's hunk actions also use. Keep both copies identical. `below()` and `around()` find repositories under and around a folder. `hub.js` reads pull requests, workflow runs and releases via `gh`.
@@ -59,6 +61,8 @@ The Git Panel replaces Herdr's `changes` view. Its gallery title and panel headi
 - Network commands run under `env GIT_TERMINAL_PROMPT=0`: a prompt for a password would wait for ever. Don't set `GIT_SSH_COMMAND`: it would replace the owner's own.
 
 ## Trying it
+
+- The screenshot sandbox dispatched the action registered for Ctrl+Cmd+G from a terminal and the editor. It opened Git from a hidden side panel, Files or Search, and hid the panel on the next activation.
 
 - **Go to Open Checkout** uses `git.js`’s ref field `checkedOut` to show the branch menu action. On selection, `checkout.js` checks the live terminal folders on the repository’s machine in a single call. Each must be inside a worktree with the same common Git directory and exact local branch. Independent clones, nested repos and detached checkouts stay distinct. Multiple spaces get one row each, and choosing a space repeats the check. The action focuses a matching tab and pane and leaves Git untouched.
 - Tested with scratch Git worktrees, symlinks, a nested repository and a separate clone. A simulated Herdr layout covered same-name spaces on different machines, a pane moving during lookup, selecting among several spaces and direct navigation. The branch menu and remote navigation have not been exercised by hand.

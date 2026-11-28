@@ -31,7 +31,7 @@ Each feature has a page with everything it does: every key, limit and edge case.
 | [File Explorer](docs/file-actions.md) | The Files panel with icons, change marks, drag and drop and search shortcuts | `file-explorer` |
 | [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `toast-names` |
 
-The `herdr-powertools` layout puts Files, Search and Git together on the tab bar and shows all of the above, with the panes you're not in faded and the dividers lit on hover. The repository also includes my key bindings and settings, notes for coding agents, and the [scripts that take these pictures](docs/screenshots/README.md).
+The `herdr-powertools` layout puts Editor, Files, Search and Git together on the tab bar and shows all of the above, with the panes you're not in faded and the dividers lit on hover. The repository also includes my key bindings and settings, notes for coding agents, and the [scripts that take these pictures](docs/screenshots/README.md).
 
 ## The tour
 
@@ -172,7 +172,8 @@ All in `keys.json`. A feature's page says what each key does; this is what to co
 | For | Copy |
 |---|---|
 | Undo in the Files panel | `"cmd-z": "file-explorer.undo"` in `global` |
-| The editor | the sections `mod:file-editor` and `mod:file-editor > Input` |
+| The editor | the sections `mod:file-editor` and `mod:file-editor > Input`, plus `cmd-shift-e` from `global` to toggle its pane with the Power Tools tab bar |
+| Git Panel | `ctrl-cmd-g` from `global` to toggle Git with the Power Tools tab bar |
 | Project Search | the sections `mod:project-search` and `mod:project-search > Input`, and `cmd-shift-f`, `f4`, `shift-f4` from `global` |
 | Go to File | the section `mod:go-to-file > Input`, and `cmd-o` from `global` |
 | Quick Actions | `alt-q` from `global` |

@@ -18,6 +18,8 @@
     "cmd-n": "space.new",
     "cmd-p": "mod.open:picker",
     "cmd-o": "mod.open:go-to-file",
+    "cmd-shift-e": "tabs-names.toggle-editor",
+    "ctrl-cmd-g": "tabs-names.toggle-git",
     "alt-q": "mod.open:quick-actions",
     "ctrl-cmd-m": "mod.open:spotify-mini",
     "ctrl-cmd-p": "spotify-mini.toggle",

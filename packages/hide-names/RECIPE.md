@@ -6,7 +6,7 @@ Disguise the project names around a terminal during a screen share. One shortcut
 
 ## What you see
 
-The tab bar offers Files, Search and Git when the layout contains those panels. Keep Herdr's existing tab strip, pane headers, status bar and notification cards in their usual positions. Substitute plausible names for named tabs, project folders, machines and topic branches. Preserve the branch prefix, numbered tabs and common names such as main. The matching sidebar and usage tools follow the same switch when installed.
+The tab bar offers Files, Search and Git when the layout contains those panels. With File Editor installed, place Editor just left of Files. Clicking it or pressing Cmd+Shift+E toggles the tab’s editor pane. Highlight Editor when the pane is open and restore the previous files and drafts on reopening. Ctrl+Cmd+G toggles the Git panel. Keep Herdr's existing tab strip, pane headers, status bar and notification cards in their usual positions. Substitute plausible names for named tabs, project folders, machines and topic branches. Preserve the branch prefix, numbered tabs and common names such as main. The matching sidebar and usage tools follow the same switch when installed.
 
 ## How it behaves
 
@@ -14,7 +14,7 @@ Cmd+Shift+H or the palette's Hide Names / Show Names toggles the window. Draw ea
 
 ## Built from
 
-Install `tabs-names`, `pane-names`, `hide-names` and `toast-names` from the package's `mods/` folder and merge its key. In a personal layout set the tab bar's mod to `tabs-names`, the active tab's pane header to `pane-names`, the status block to `hide-names`, and the root's `"toast"` to `toast-names`. Turn `names.hidden` on or off through the shown status mod. Each mod computes aliases from the input and its kind. **Spaces Sidebar**, **Mark Agents Unread** and **Agent Usage** also read the flag.
+Install `tabs-names`, `pane-names`, `hide-names` and `toast-names` from the package's `mods/` folder and merge its shortcuts. In a personal layout set the tab bar's mod to `tabs-names`, the active tab's pane header to `pane-names`, the status block to `hide-names`, and the root's `"toast"` to `toast-names`. Turn `names.hidden` on or off through the shown status mod. Each mod computes aliases from the input and its kind. **Spaces Sidebar**, **Mark Agents Unread** and **Agent Usage** also read the flag.
 
 With **Back and Forward** in the status bar, the pane header accepts `"props": { "terminalHistory": true }`. Plain Back and Forward mouse presses over a terminal then run the matching history command. File Editor and diff panes handle their own presses.
 

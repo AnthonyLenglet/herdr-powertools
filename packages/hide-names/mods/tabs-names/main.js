@@ -1,9 +1,9 @@
 // Modified from Herdr's `tabs` mod (version 0.1.18, Apache-2.0): see NOTICE at the repository root.
-// Changes, each marked "names:": a made-up name for each tab while shared `names.hidden` is on.
+// Changes marked "names:" include tab aliases and the Power Tools toolbar controls.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { appHome, checking, readTextFile, spaces, panes, focused, nextCommand, run, notify, openOverlay, theme, window, shared, layout, settings } from "herdr";
 // names: made-up tab names while shared `names.hidden` is on.
 import * as alias from "./alias.js";
 
@@ -33,12 +33,50 @@ function label(tab, lead) {
 }
 
 export default class Tabs extends View {
-  init() {
+  init(_props, cx) {
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+    // names: Hide Names can also be installed without File Editor.
+    if (!checking()) cx.spawn(async cx => {
+      this.hasEditor = await readTextFile(`${appHome()}/mods/file-editor/mod.json`).then(text => text != null, () => false);
+      if (this.hasEditor) cx.notify();
+      for (;;) {
+        const command = await nextCommand();
+        if (command === "toggle-git") this.togglePanel("git");
+        else if (this.hasEditor && (command === "toggle-editor" || command === "open-editor")) this.editorAction(focused()?.tab, command);
+      }
+    });
+  }
+
+  // names: the editor restores its files from localStorage keyed by { tab }.
+  editorAction(tab, command) {
+    const here = panes().filter(p => p.tab === tab);
+    const editor = here.find(p => p.mod === "file-editor");
+    if (editor) {
+      if (command === "open-editor") return run("pane.focus", { pane: editor.pane });
+      // Herdr closes the tab when its last pane closes. Keep its editor session reachable.
+      if (here.length === 1) return notify({ title: "File Editor is the only pane", body: "Split the tab to keep it open when closing the editor." });
+      return run("pane.close", { pane: editor.pane });
+    }
+    const beside = here.find(p => p.focused) ?? here[0];
+    if (beside) run("pane.split", { pane: beside.pane, direction: "right", mod: "file-editor", props: { tab } });
+  }
+
+  // names: the toolbar and the Git shortcut use the same panel switch.
+  togglePanel(id) {
+    const panel = find(layout(), "panel"), body = find(panel, "panel-body");
+    if (!body) return;
+    if (id === "git") {
+      const enabled = shared("workspace.panels") ?? ["files", "changes"];
+      if (!enabled.includes("changes") || find(body, "changes")?.content?.mod !== "git-panel") return;
+      id = "changes";
+    }
+    if (!panel.hidden && body.active === id) run("layout.hide", { id: "panel" });
+    else if (id === "search") run("project-search.open");
+    else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
   }
 
   // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many
@@ -107,8 +145,10 @@ export default class Tabs extends View {
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
+    const allPanes = panes();
+    const editorOpen = allPanes.some(p => p.tab === selected && p.mod === "file-editor");
     const item = (c, i) => {
-      const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
+      const lead = allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id);
       const program = lead?.program;
       // names: a tab's number and a bare program's name stay; the rest is made up.
       const name = hidden ? alias.label(label(c, lead), program?.name) : label(c, lead);
@@ -141,16 +181,13 @@ export default class Tabs extends View {
     const search = find(body, "search")?.content?.mod === "project-search";
     const git = find(body, "changes")?.content?.mod === "git-panel";
     this.syncPanel(space, panel, body, enabled);
+    // names: Editor toggles a pane, while Files, Search and Git switch the side panel.
+    const toolButton = (id, label, icon, on, click) => h_flex().id(id).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+      .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
+      .hover(s => s.bg(t.hover)).on_mouse_down("left", stop).on_click(click).child(svg(icon).size(14)).child(label);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
-      return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
-        .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
-        .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
-        .on_click(() => {
-          if (on) run("layout.hide", { id: "panel" });
-          else if (id === "search") run("project-search.open");
-          else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
-        }).child(svg(icon).size(14)).child(label);
+      return toolButton(`panel-${id}`, label, icon, on, () => this.togglePanel(id));
     };
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
@@ -159,6 +196,8 @@ export default class Tabs extends View {
         .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
         .children(shown.map(item)))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .when(Boolean(this.hasEditor && selected), el => el.child(toolButton("toggle-editor", "Editor", "mods/workspace-chrome/square-pen.svg", editorOpen, () => this.editorAction(selected, "toggle-editor"))
+        .mr(4).tooltip(editorOpen ? "Close this tab’s file editor" : "Open this tab’s file editor")))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(search, el => el.child(panelButton("search", "Search", "mods/workspace-chrome/search.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", git ? "Git" : "Changes", "mods/changes/changes.svg")))

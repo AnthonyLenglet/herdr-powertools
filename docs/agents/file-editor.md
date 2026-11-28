@@ -21,6 +21,8 @@ A text editor that opens as a pane beside the terminals. It is not a clone: Herd
 
 ## Behavior to preserve
 
+- The Power Tools tab bar’s Editor button and Cmd+Shift+E close the editor pane if it exists or split a new one with the same `{ tab }` props as the Files panel. Closing the only pane in a Herdr tab would close the tab, so the toggle leaves a lone editor open. It sends no file request, so `restore()` controls which file comes back with the tab’s drafts. A tab with no saved files opens the empty editor.
+
 - The timed look at the file shown (`poll()`, every `LOOK_TICK`, a look at most every `LOOK_EVERY`) is skipped while Herdr is not the active app; the first tick with Herdr active again looks at once (`away`), since the file may have been changed in another app. Saving, a request in `file-editor.open`, `requests()`, a tab shown or clicked and the editor taking the keyboard call `look()` and `head()` themselves and don't wait for it.
 - The editor writes `file-editor.shown` only when the file it shows is another one than the last it told (`tell()`), and takes its entry out when the pane closes. Setting shared state draws every mod again, the editor too: a write on every render, or one that depends on what another copy wrote, would never end.
 - Nothing is saved until asked. A save passes the text last read from the file (`base`) to `writeTextFile`, which refuses when the file is no longer that: the editor then asks, and never writes over a change it has not shown. `base` is `null` only when there is no file, and a save then creates it.
@@ -65,6 +67,7 @@ A text editor that opens as a pane beside the terminals. It is not a clone: Herd
 
 ## Trying it
 
+- The screenshot sandbox dispatched the registered Cmd+Shift+E action from the editor and a terminal. Closing and reopening returned the same active file, tab strip and unsaved text, and the disk file kept its original contents. With an empty editor, closing returned focus to the terminal. The toolbar showed Editor highlighted while the pane was open.
 - `file-editor`'s key commands run from a shell (`herdr-app do file-editor.save`), on the editor of the tab shown. Its selection and what is typed can't be set from there.
 - `file-editor.toggle-pin`, `file-editor.close`, `file-editor.close-others`, `file-editor.close-right` and `file-editor.close-all` use the active file tab when invoked as commands. The menu can use any file tab.
 

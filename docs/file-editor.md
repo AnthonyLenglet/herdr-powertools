@@ -1,6 +1,6 @@
 # File Editor
 
-A file editor and viewer beside the terminals. Click a file in the Files panel and it opens in a pane of the tab, split in next to the focused pane; the next file opens in the same pane, as another tab in its strip. The Files panel stays where it is, and can show Git or Search meanwhile.
+A file editor and viewer beside the terminals. Press **Cmd+Shift+E** or click **Editor**, just left of **Files** on the Power Tools tab bar, to toggle the current Herdr tab’s editor pane. Closing it keeps the open files and unsaved drafts. Reopening it restores the last active file beside the focused pane. On first use it opens empty. If the editor is the tab’s only pane, it stays open. Click a file in **Files** to open it in the editor’s tab strip. The side panel can also show Git or Search while you edit.
 
 ![A Markdown file in source and preview, with file size and text counts in the footer](images/file-editor.webp)
 
@@ -10,7 +10,7 @@ A file editor and viewer beside the terminals. Click a file in the Files panel a
 - **Indentation.** Tab inserts a literal tab in Makefiles, `*.mk`, `*.make` and files predominantly indented with tabs. Otherwise the first 2,000 lines determine a step of 2, 4 or 8 spaces. An empty ordinary file starts with 2 spaces.
 - **Save:** Cmd+S. Nothing is saved by itself. A dot on a file's tab means unsaved text, and closing that tab asks first.
 - **Changes made elsewhere:** a file an agent or git changes is shown as it now is, when nothing is unsaved here. When something is, a save is refused and the editor asks which text to keep.
-- **Nothing typed is lost:** the open files and their unsaved text are kept as you type. Close the pane or restart Herdr, open a file in that tab again, and they are back.
+- **Drafts.** The editor remembers unsaved text as you type, including across a Herdr restart.
 - **Find and replace:** Cmd+F and Cmd+Alt+F, with match case and regular expressions. Enter and Shift+Enter, or Cmd+G and Cmd+Shift+G, go through the matches; Replace all is one undo. The bar shows the line of the current match, because the text shows a selection only while it has the keyboard: click that line, or press Cmd+Enter, to go to it with the keyboard in the text.
 - **Several cursors:** Alt+click adds one, Alt+Shift+drag selects a block, Cmd+Alt+Up or Down adds one above or below. Escape goes back to one.
 - **Lines:** Alt+Up and Alt+Down move the selected lines, Cmd+Shift+D duplicates them, Cmd+/ comments them out or back in.
