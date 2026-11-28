@@ -69,6 +69,20 @@
       {"crop": [265, 126, 1149, 797], "at": [579, 157], "width": 691}
     ]
   },
+  "back-and-forward": {
+    "caption": "Return to the tab and pane you left, or jump to a recent workspace.",
+    "shots": [
+      {"picture": "workspace-tools", "crop": [422, 756, 464, 213], "at": [613, 208], "width": 574},
+      {"picture": "workspace-tools", "crop": [944, 823, 209, 78], "at": [900, 491], "width": 300}
+    ]
+  },
+  "quick-actions": {
+    "caption": "Run saved project commands in a new tab or in the background.",
+    "shots": [
+      {"picture": "workspace-tools", "crop": [99, 71, 1474, 623], "at": [575, 187], "width": 682},
+      {"picture": "workspace-tools", "crop": [129, 282, 571, 121], "at": [652, 496], "width": 537}
+    ]
+  },
   "spotify-mini": {
     "caption": "Control Spotify on your Mac and open your pinned playlists.",
     "shots": [
