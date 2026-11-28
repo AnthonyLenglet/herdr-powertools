@@ -33,6 +33,11 @@
         { "src": "raw/spotify-paused.png", "crop": [1360, 1354, 640, 56], "at": [175, 924] }
       ]
     },
+    "powertools-settings": {
+      "cards": [
+        { "src": "raw/settings-apps.png", "crop": [449, 239, 1322, 932], "at": "center" }
+      ]
+    },
     "workspace-tools": {
       "cards": [
         { "src": "raw/quick-actions.png", "crop": [372, 128, 1476, 625], "at": [98, 70] },

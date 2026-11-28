@@ -1,7 +1,7 @@
 #!/bin/bash
 # shoot.sh [step ...]: the raw shots the pictures are made from, each the whole window as the app
 # drew it, into the sandbox's raw/. After scene.sh. With no step named, all of them, in this order:
-#   diff editor guides files search goto git sidebar window usage review ci tools spotify
+#   diff editor guides files search goto git sidebar window usage review ci tools spotify settings
 # A step sets the zoom and the panels it needs. The crop boxes in pictures.json are in these shots'
 # pixels: a step that changes a zoom, a panel's width or a pane's place moves them.
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -166,6 +166,16 @@ s_tools() {
   h space.select "{\"id\":\"$S1\"}"; h tab.select "{\"id\":\"$T1\"}"
 }
 
+s_settings() {
+  zoom 1.5
+  h layout.show '{"id":"sidebar"}'
+  h mod.open '{"name":"powertools-settings"}'; draw 3; shot settings-apps
+  h overlay.close
+  req '[{"overlay":{"mod":"powertools-settings","kind":"dialog","width":880,"props":{"section":"quick"}}}]' 3
+  shot settings-quick
+  h overlay.close
+}
+
 s_spotify() {
   zoom 2
   mkdir -p "$A/data/spotify-mini/art"
@@ -192,7 +202,7 @@ PY
   printf '%s\n' '{"ok":true,"running":false}' > "$A/data/spotify-demo.json"
 }
 
-steps=("$@"); [ ${#steps[@]} -gt 0 ] || steps=(diff editor guides files search goto git sidebar window usage review ci tools spotify)
+steps=("$@"); [ ${#steps[@]} -gt 0 ] || steps=(diff editor guides files search goto git sidebar window usage review ci tools spotify settings)
 for s in "${steps[@]}"; do
   declare -F "s_$s" >/dev/null || { echo "shoot: no step $s"; exit 1; }
   echo "== $s"; "s_$s"

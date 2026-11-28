@@ -1,6 +1,7 @@
 // The list of actions: a header with the target terminal, a search field, then 1 row per action.
 // Up and Down select a row, Enter runs it. `v` is the View of main.js.
 
+import { openOverlay } from "herdr";
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { filterMatches, filterParts, asksOf } from "./vars.js";
@@ -134,6 +135,8 @@ export function listView(v, t, notice) {
     .child(v_flex().flex_1().min_w(0).gap(1)
       .child(div().text_size(15).font_semibold().child("Quick Actions"))
       .child(div().text_size(11.5).text_color(t.dim).truncate().child(targetText(v))))
+    .when(v.hasSettings, el => el.child(U.iconButton(t, "qa-settings", "gear", "Quick Actions settings", () =>
+      openOverlay({ mod: "powertools-settings", kind: "dialog", width: 880, props: { section: "quick" } }))))
     .child(U.button(t, "qa-new", "New", (cx) => v.edit(cx, null), { kind: "primary", iconName: "plus" }))
     .when(Boolean(U.closeX(t)), (e) => e.child(U.closeX(t)));
 

@@ -4,7 +4,7 @@
 // ↑/↓ move, Enter runs, Esc closes. Drawn like Herdr's own menu.
 
 import { div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, theme, setShared, run } from "herdr";
 import * as ops from "./ops.js";
 import * as external from "./external-apps.js";
@@ -14,6 +14,7 @@ const MOD = "file-explorer";
 const SEARCH = "project-search";
 const ROW = 31;
 const ICON = {
+  settings: "mods/workspace-chrome/settings.svg",
   open: `mods/${MOD}/open.svg`, trash: `mods/${MOD}/trash.svg`, copy: `mods/${MOD}/copy.svg`, paste: `mods/${MOD}/clipboard.svg`,
   file: `mods/${MOD}/file-plus.svg`, folder: "mods/workspace-chrome/folder-plus.svg",
   rename: "mods/workspace-chrome/square-pen.svg", duplicate: "mods/workspace-chrome/layers.svg", reveal: "mods/workspace-chrome/folder.svg",
@@ -76,6 +77,8 @@ function rows(m, apps) {
     out.push({ section: ops.base(m.root), rule: out.length > 0 }, ...create(""), find(""));
     if (share) out.push(paste(""), add(""));
   }
+  if (apps?.settingsInstalled) out.push({ label: "Configure external apps…", icon: "settings", rule: true,
+    act: () => run("mod.open", { name: "powertools-settings" }) });
   return out;
 }
 
@@ -85,6 +88,7 @@ export const any = (m) => rows(m).some((r) => r.act);
 export default class Menu {
   init(cx) {
     this.at = 0;
+    this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
     this.handle.focus();
     const menu = props()?.menu;
@@ -104,7 +108,27 @@ export default class Menu {
       closeOverlay(p.overlay);
       r.act();
     };
-    // The popup is as tall as its rows, so nothing here may scroll by itself.
+    const draw = (r, i) =>
+      v_flex()
+        .flex_none()
+        .when(Boolean(r.rule), (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)))
+        .child(r.section
+          ? div().px(8).pt(3).pb(4).text_size(11).text_color(t.dim).truncate().child(r.section)
+          : h_flex()
+            .id(`mi-${i}`)
+            .h(ROW)
+            .px(8)
+            .gap(9)
+            .rounded(7)
+            .items_center()
+            .text_color(t.foreground)
+            .when(choices[this.at] === r, (el) => el.bg(t.selected))
+            .hover((s) => s.bg(t.hover))
+            .on_click(() => choose(r))
+            .child(svg(ICON[r.icon]).size(14).flex_none().text_color(t.muted))
+            .child(div().flex_1().min_w(0).truncate().child(r.label)));
+    const long = list.reduce((h, r) => h + (r.rule ? 9 : 0) + (r.section ? 24 : ROW), 10) > 620;
+    const items = list.map(draw);
     return v_flex()
       .id("menu")
       .track_focus(this.handle)
@@ -119,26 +143,9 @@ export default class Menu {
         else if (e.key === "enter") { if (choices[this.at]) choose(choices[this.at]); }
         else if (e.key === "escape") closeOverlay(p.overlay);
         else return;
+        if (long && (e.key === "up" || e.key === "down")) this.scroll.scroll_to_item(list.indexOf(choices[this.at]));
         cx.notify();
       })
-      .children(list.map((r, i) =>
-        v_flex()
-          .flex_none()
-          .when(Boolean(r.rule), (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)))
-          .child(r.section
-            ? div().px(8).pt(3).pb(4).text_size(11).text_color(t.dim).truncate().child(r.section)
-            : h_flex()
-              .id(`mi-${i}`)
-              .h(ROW)
-              .px(8)
-              .gap(9)
-              .rounded(7)
-              .items_center()
-              .text_color(t.foreground)
-              .when(choices[this.at] === r, (el) => el.bg(t.selected))
-              .hover((s) => s.bg(t.hover))
-              .on_click(() => choose(r))
-              .child(svg(ICON[r.icon]).size(14).flex_none().text_color(t.muted))
-              .child(div().flex_1().min_w(0).truncate().child(r.label)))));
+      .children(long ? [v_flex().id("menu-rows").h(610).overflow_y_scrollbar().track_scroll(this.scroll).children(items)] : items);
   }
 }

@@ -5,14 +5,15 @@
 // What needs a program is left for the panel (ops.js); the clipboard is written here.
 
 import { div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, theme } from "herdr";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { props, closeOverlay, run, theme } from "herdr";
 import * as ops from "./ops.js";
 import * as external from "./external-apps.js";
 
 const MOD = "project-search";
 const ROW = 31;
 const ICON = {
+  settings: "mods/workspace-chrome/settings.svg",
   open: "mods/workspace-chrome/file-text.svg", app: "mods/file-explorer/open.svg", reveal: "mods/workspace-chrome/folder.svg",
   copy: "mods/file-explorer/copy.svg", replace: `mods/${MOD}/replace.svg`, dismiss: "mods/workspace-chrome/x.svg",
 };
@@ -31,12 +32,15 @@ function rows(m, apps) {
   if (m.id && typeof m.text === "string") out.push({ label: "Copy Line", icon: "copy", act: (cx) => cx.write_to_clipboard(m.text) });
   if (m.replace) out.push({ label: m.id ? "Replace" : "Replace in File", icon: "replace", rule: true, act: () => ops.request({ op: "replace", ...target }) });
   out.push({ label: "Dismiss", icon: "dismiss", rule: !m.replace, act: () => ops.request({ op: "dismiss", ...target }) });
+  if (apps?.settingsInstalled) out.push({ label: "Configure external apps…", icon: "settings", rule: true,
+    act: () => run("mod.open", { name: "powertools-settings" }) });
   return out;
 }
 
 export default class Menu {
   init(cx) {
     this.at = 0;
+    this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
     this.handle.focus();
     const menu = props()?.menu;
@@ -56,7 +60,27 @@ export default class Menu {
       closeOverlay(p.overlay);
       r.act(cx);
     };
-    // The popup is as tall as its rows, so nothing here may scroll by itself.
+    const draw = (r, i) =>
+      v_flex()
+        .flex_none()
+        .when(Boolean(r.rule), (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)))
+        .child(r.section
+          ? div().px(8).pt(3).pb(4).text_size(11).text_color(t.dim).truncate().child(r.section)
+          : h_flex()
+            .id(`mi-${i}`)
+            .h(ROW)
+            .px(8)
+            .gap(9)
+            .rounded(7)
+            .items_center()
+            .text_color(t.foreground)
+            .when(choices[this.at] === r, (el) => el.bg(t.selected))
+            .hover((s) => s.bg(t.hover))
+            .on_click((_e, cx) => choose(r, cx))
+            .child(svg(ICON[r.icon]).size(14).flex_none().text_color(t.muted))
+            .child(div().flex_1().min_w(0).truncate().child(r.label)));
+    const long = list.reduce((h, r) => h + (r.rule ? 9 : 0) + (r.section ? 24 : ROW), 10) > 530;
+    const items = list.map(draw);
     return v_flex()
       .id("menu")
       .track_focus(this.handle)
@@ -71,26 +95,9 @@ export default class Menu {
         else if (e.key === "enter") { if (choices[this.at]) choose(choices[this.at], cx); }
         else if (e.key === "escape") closeOverlay(p.overlay);
         else return;
+        if (long && (e.key === "up" || e.key === "down")) this.scroll.scroll_to_item(list.indexOf(choices[this.at]));
         cx.notify();
       })
-      .children(list.map((r, i) =>
-        v_flex()
-          .flex_none()
-          .when(Boolean(r.rule), (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)))
-          .child(r.section
-            ? div().px(8).pt(3).pb(4).text_size(11).text_color(t.dim).truncate().child(r.section)
-            : h_flex()
-              .id(`mi-${i}`)
-              .h(ROW)
-              .px(8)
-              .gap(9)
-              .rounded(7)
-              .items_center()
-              .text_color(t.foreground)
-              .when(choices[this.at] === r, (el) => el.bg(t.selected))
-              .hover((s) => s.bg(t.hover))
-              .on_click((_e, cx) => choose(r, cx))
-              .child(svg(ICON[r.icon]).size(14).flex_none().text_color(t.muted))
-              .child(div().flex_1().min_w(0).truncate().child(r.label)))));
+      .children(long ? [v_flex().id("menu-rows").h(520).overflow_y_scrollbar().track_scroll(this.scroll).children(items)] : items);
   }
 }

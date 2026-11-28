@@ -8,6 +8,7 @@ COPIES = {
     "fieldkeys.js": {"file-editor", "project-search", "go-to-file"},
     "remote.js": {"file-editor", "project-search"},
     "external-apps.js": {"file-explorer", "project-search", "spaces-sidebar"},
+    "app-config.js": {"file-explorer", "project-search", "spaces-sidebar", "powertools-settings"},
     "git-guard.js": {"git-panel", "git-diff"},
 }
 

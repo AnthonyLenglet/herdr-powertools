@@ -57,6 +57,12 @@
       {"crop": [1021, 71, 490, 897], "at": [828, 108], "width": 389}
     ]
   },
+  "powertools-settings": {
+    "caption": "Choose external apps and configure background jobs.",
+    "shots": [
+      {"crop": [180, 60, 1318, 600], "at": [578, 193], "width": 786}
+    ]
+  },
   "go-to-file": {
     "caption": "Find a file by name. Jump straight to a line.",
     "shots": [

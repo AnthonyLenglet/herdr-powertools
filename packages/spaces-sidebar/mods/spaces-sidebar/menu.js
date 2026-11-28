@@ -101,6 +101,8 @@ function rows(p, apps, adminer) {
         { label: "New folder…", icon: "folder-plus", act: () => naming({ title: "New folder", around: tg.id, ...opts }) },
       ]),
       { label: "Close", icon: "x", rule: true, act: () => run("space.close", { id: tg.id }) },
+      ...(apps?.settingsInstalled ? [{ label: "Configure external apps…", icon: "settings", rule: true,
+        act: () => run("mod.open", { name: "powertools-settings" }) }] : []),
     ];
   }
   if (p.menu === "folder") {

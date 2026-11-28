@@ -1127,6 +1127,7 @@ export default class GitPanel extends View {
     const offering = Boolean(this.offer && !this.message.trim() && to && h && h.sha === st.oid && (st.ahead > 0 || to.track) && !this.state);
     const pushable = offering && !this.busy;
     const who = this.writing?.who ?? write.writer(this.writer);
+    const chooseWriter = () => this.menu({ kind: "writer", writers: write.WRITERS.map(w => ({ id: w.id, label: w.label })), writer: this.writer });
     const rows = [];
     const list = (group, files) => files.slice(0, FILES).map((f, i) => this.file(t, `git-w-${group}-${i}`, { ...f, ...(this.stats[group][f.path] ?? {}) }, {
       click: () => this.show(f.path, group),
@@ -1167,9 +1168,10 @@ export default class GitPanel extends View {
             .tooltip(this.writing ? `${who.label} is writing…` : `Write the message with ${who.label}. Right-click to choose who writes`)
             .when(Boolean(total) && !this.writing, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)))
             .on_click((_e, cx) => { cx.stop_propagation(); this.generate(cx); cx.notify(); })
-            .on_mouse_down("right", () => this.menu({ kind: "writer", writers: write.WRITERS.map((w) => ({ id: w.id, label: w.label })), writer: who.id }))
+            .on_mouse_down("right", chooseWriter)
             .child(this.writing ? svg(CHROME("spinner")).size(13).spin(900) : svg(ICON("write")).size(13))
-            .child(svg(ICON(who.tool)).size(11).flex_none().when(who.tool === "claude", (e) => e.text_color(CLAUDE)))))
+            .child(svg(ICON(who.tool)).size(11).flex_none().when(who.tool === "claude", (e) => e.text_color(CLAUDE))))
+          .child(this.button(t, "git-choose-writer", CHROME("chevron-down"), "Choose commit-message writer", chooseWriter)))
         .child(offering
           ? h_flex().id("git-offer-push").h(32).px(12).gap(5).flex_none().items_center().rounded(8).bg(pushable ? t.solid : t.raised).text_color(pushable ? t.solid_foreground : t.dim).text_size(12)
             .tooltip(`Push to ${to.label}`)

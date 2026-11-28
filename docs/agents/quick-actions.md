@@ -9,6 +9,7 @@ This is the standalone Quick Actions mod from PowerMods, adapted for this layout
 - `store.js` reads and updates `data/quick-actions.json`, expands defaults and manages local run files. The per-user `{actions: [...]}` format accepts existing upstream presets. Favorites sort the list. The mod does not require or update another layout's panel registry.
 - `vars.js` captures the target, reads machine and Git context and quotes template values. `run.js` checks filters, prepares the run file and starts a tab or background process. `jobs.js` tracks hidden core terminals. `writer.js` starts a local agent only at the user's request to author a script. `core.js` supplies its agent launch arguments and requires no other mod.
 - `data/quick-actions/` holds expanded run files, output, logs and generated scripts. Shared `quick-actions.*` keys hold revision, target, runner/lease state, job records and writer settings. All of this state stays untracked.
+- When `powertools-settings` is installed, the list header gear opens its Quick Actions section. The dialog writes the existing `quick-actions.scriptDir` and `quick-actions.timeoutMin` shared keys.
 - The global shortcut is `alt-q` → `mod.open:quick-actions`. The status item receives `quick-actions.run-<id>`. The list and its confirmation also work when opened through the palette.
 
 ## Behavior to preserve

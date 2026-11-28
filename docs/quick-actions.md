@@ -23,6 +23,8 @@ Use the same pattern for an existing project test, lint or build command. A proj
 - In the edit form, **Key** gives the action's command for a custom global binding. The status bar item receives those commands.
 - **Write with an agent** is optional. It starts the selected agent locally to create or change the script file. Review the result in the form before running it.
 
+The gear in the picker opens **Power Tools Settings → Quick Actions** when that mod is installed. Choose a folder for agent-written scripts or enter a background job timeout in minutes and click **Apply**. The default is 30 minutes. Running jobs keep their original deadline.
+
 Presets are private to this Herdr home in `data/quick-actions.json`. Expanded scripts and run output live under `data/quick-actions/`. Existing foreground presets from upstream use a new tab in this setup. Reopen the picker if its original terminal closes, moves or changes directory.
 
 Adapted from [PowerMods Quick Actions](https://github.com/dougcunha/herdr-mods/tree/93c58b5a7d0b3ab7564c45e9ecad68cc1e10cc7c/quick-actions-app).
