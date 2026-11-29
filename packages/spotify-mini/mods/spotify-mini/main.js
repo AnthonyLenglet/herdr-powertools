@@ -1,11 +1,11 @@
 import { View } from "gpui-kit";
 import { InputState, SliderState } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, layout, nextCommand, notify, props, readTextFile, run, shared, theme, window, writeTextFile } from "herdr";
+import { appHome, checking, closeOverlay, exec, layout, nextCommand, notify, openOverlay, props, readTextFile, run, shared, theme, window, writeTextFile } from "herdr";
 import * as fs from "fs/promises";
 import { platform } from "os";
 import { pinPlaylist, readPins } from "./pins.js";
 import { coverAsset, statusWidth } from "./display.js";
-import { panel, statusBar } from "./views.js";
+import { likedSongMenu, panel, statusBar } from "./views.js";
 
 const MOD = "spotify-mini";
 const directory = () => appHome() + "/data/" + MOD;
@@ -38,6 +38,8 @@ export default class SpotifyMini extends View {
     // The status block can initialize before Herdr's first window snapshot exists.
     const localOS = platform();
     this.mac = localOS === "darwin" || localOS === "macos";
+    this.likeMenu = p.likeMenu;
+    if (this.likeMenu) return;
     this.player = {};
     this.revision = 0;
     this.observed = 0;
@@ -134,17 +136,42 @@ export default class SpotifyMini extends View {
   openPanel() { run("mod.open", { name: MOD }); }
   closePanel() { if (this.overlay) closeOverlay(this.overlay); }
 
+  openLikeMenu(track, at, allowToggle = false) {
+    if (!this.mac || !track?.startsWith("spotify:track:")) return;
+    openOverlay({
+      mod: MOD, kind: "popup", at, width: 242, height: allowToggle ? 66 : 38,
+      props: { likeMenu: { track, allowToggle } },
+    });
+  }
+
+  toggleLikedSong(cx) {
+    const menu = this.likeMenu;
+    if (!this.mac || this.desktopAction || !menu?.allowToggle || !menu.track?.startsWith("spotify:track:")) return;
+    this.desktopAction = "toggle-liked-song";
+    cx.notify();
+    cx.spawn(async () => {
+      try {
+        await spotify("toggle-liked-song", menu.track);
+        notify({ title: "Spotify", body: "Sent Like / Unlike to Spotify.", timeout: 1800 });
+      } catch (e) { notify({ title: "Spotify", body: message(e), level: "warning" }); }
+      finally { this.closePanel(); }
+    });
+  }
+
   control(command, cx, value) {
     if (!this.mac) return;
     const s = this.player;
-    if (command === "like" && !s.track?.id?.startsWith("spotify:track:")) return;
+    if (command === "like") {
+      this.openLikeMenu(value ?? s.track?.id);
+      return;
+    }
     if (command === "louder" || command === "quieter") {
       value = Math.max(0, Math.min(100, (s.volume ?? 0) + (command === "louder" ? 10 : -10)));
       command = "volume";
     }
     if (["previous", "next", "volume"].includes(command) && !s.running) return;
-    const args = command === "like" ? [s.track.id] : value == null ? [] : [String(value)];
-    if (command === "like" || command === "playlists") {
+    const args = value == null ? [] : [String(value)];
+    if (command === "playlists") {
       // A first-time Accessibility prompt must not hold up playback commands.
       if (this.desktopAction) {
         notify({ title: "Spotify", body: "Waiting for Spotify to finish the previous shortcut." });
@@ -155,7 +182,6 @@ export default class SpotifyMini extends View {
       cx.spawn(async cx => {
         try {
           await spotify(command, ...args);
-          if (command === "like") notify({ title: "Spotify", body: "Sent Like / Dislike to Spotify.", timeout: 1800 });
         } catch (e) { notify({ title: "Spotify", body: message(e), level: "warning" }); }
         finally { this.desktopAction = null; cx.notify(); }
       });
@@ -242,6 +268,7 @@ export default class SpotifyMini extends View {
         const result = await exec("open", ["-b", "com.spotify.client", uri]);
         if (result.code !== 0) throw new Error("Could not open the Spotify desktop app.");
       } catch (e) { notify({ title: "Spotify", body: message(e), level: "warning" }); }
+      finally { if (this.likeMenu) this.closePanel(); }
     });
   }
 
@@ -302,6 +329,7 @@ export default class SpotifyMini extends View {
 
   render(cx) {
     const t = theme();
+    if (this.likeMenu) return likedSongMenu(this, t);
     return this.block ? statusBar(this, t, shared("names.hidden") === true, cx) : panel(this, t);
   }
 }

@@ -10,7 +10,9 @@ The preview shows the 5:34 version from *Stray Feathers*. [Listen to Stargazer o
 
 The status bar keeps the track, artist, Previous, Play/Pause, Next and Like visible while playing **and while paused**. The equalizer at the left animates during playback and stays still on pause. Long text scrolls slowly beside the controls. It eases into motion, slows to a stop and rests for two seconds at each end. Click the equalizer or track to open the player. When Spotify closes or has no track, the resting equalizer opens the player. Hide Names changes the status text and tooltip to “Spotify.”
 
-The heart sends Spotify's **Like/Dislike** shortcut. Clicking again can remove a saved song. Its outline identifies the action. Spotify's desktop scripting interface supplies no reliable saved-state indicator. It only enables for Spotify tracks. The command briefly focuses Spotify and returns to Herdr when Spotify still has focus. [Spotify's keyboard shortcuts](https://support.spotify.com/us/article/keyboard-shortcuts/)
+Click the heart and choose **Open song in Spotify to save** to open the track and save it to **Liked Songs** in Spotify. Opening the song leaves its saved state alone, so repeated clicks cannot remove it. Right-click the heart to also get **Toggle Like / Unlike**. Selecting that item sends Spotify's shortcut while Herdr keeps focus. It adds an unsaved track or removes a saved one. The outline stays neutral because Spotify's desktop scripting interface supplies no reliable saved-state indicator. [Spotify's keyboard shortcuts](https://support.spotify.com/us/article/keyboard-shortcuts/)
+
+Spotify Mini uses the local desktop app so it works with Spotify Free. Spotify's Web API provides a separate save action that leaves an already-saved track in Liked Songs. Owning a personal Development Mode app for that API requires Spotify Premium. [Spotify’s save API](https://developer.spotify.com/documentation/web-api/reference/save-library-items) · [Spotify’s development-mode guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
 
 ### Keyboard controls
 
@@ -22,7 +24,7 @@ The middle column works anywhere in the active Herdr window with the Spotify sta
 | Play or pause | Ctrl+Cmd+P | Space |
 | Previous / next | Ctrl+Cmd+Left / Right | Left / Right |
 | Lower / raise volume by 10 points | Ctrl+Cmd+Down / Up | Down / Up |
-| Like / unlike | Ctrl+Cmd+L | L |
+| Open the song’s Save menu | Ctrl+Cmd+L | L |
 
 Hover over a status button for its configured shortcut. The global bindings live in `keys.json`.
 
@@ -36,12 +38,12 @@ The player shows album art, album name, elapsed time, track length and a volume 
 
 **Spotify Search** opens search in the desktop app. **My Playlists** takes you to Spotify's playlists view. Saved pins live in `data/spotify-mini/playlists.json` on this Mac. Git ignores that directory. The mod stores the display names and playlist IDs and discards sharing parameters.
 
-The Mac app’s scripting interface provides the current track and playback controls. It exposes no playlist collection, and the tested desktop app exposed no playlist links in its Playlists accessibility view. Spotify requires Premium to own a personal development-mode app that could read the full library through its Web API. [Spotify’s development-mode guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
+The Mac app’s scripting interface provides the current track and playback controls. It exposes no playlist collection, and the tested desktop app exposed no playlist links in its Playlists accessibility view.
 
 Opening the player can download the current album cover from Spotify’s image CDN. The eight newest downloaded covers stay in the ignored `data/spotify-mini/art/` directory.
 
 ## macOS permissions
 
-Allow Herdr to control Spotify when macOS asks. Like and My Playlists also send Spotify a keyboard shortcut. If macOS blocks it, open **System Settings → Privacy & Security** and allow Herdr under **Accessibility** and **Automation → System Events**. Playback, search and opening a pinned playlist use the Spotify app directly. The mod needs no developer app, token or subscription.
+Allow Herdr to control Spotify when macOS asks. The heart menu's Like / Unlike action and My Playlists send keyboard shortcuts and require **System Settings → Privacy & Security → Accessibility**. My Playlists also needs **Automation → System Events**. Playback, search and opening a pinned playlist use the Spotify app directly. The mod needs no developer app, token or subscription.
 
 [Back to the tour](../README.md#spotify-mini)

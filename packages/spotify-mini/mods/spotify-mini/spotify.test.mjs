@@ -48,57 +48,79 @@ test("a different host, track, corrupted store, or empty name cannot replace the
 });
 
 const helper = readFileSync(new URL("./macos.jxa", import.meta.url), "utf8");
-function desktop({ changed = false, denied = false, switchAway = false } = {}) {
+function desktop({ changed = false, denied = false, terminated = false, closed = false } = {}) {
   const track = "spotify:track:" + id;
+  const pid = 42;
   const presses = [];
   let front = "Herdr", current = track;
-  const previous = { bundleIdentifier: "Herdr", activateWithOptions() { front = "Herdr"; } };
-  const workspace = { get frontmostApplication() { return front === "Herdr" ? previous : { bundleIdentifier: front }; } };
+  let didTerminate = false;
+  const target = { processIdentifier: String(pid), get isTerminated() { return didTerminate; } };
+  const running = { count: closed ? "0" : "1", objectAtIndex: () => target };
+  const workspace = { get frontmostApplication() { return { bundleIdentifier: front }; } };
   const app = {
-    running: () => true,
-    activate() { front = "com.spotify.client"; if (changed) current = "spotify:track:new"; },
-    playerState: () => "playing", soundVolume: () => 40,
-    currentTrack: { id: () => current, name: () => "Demo", artist: () => "Demo" },
+    running: () => !closed,
+    activate() { front = "com.spotify.client"; },
+    currentTrack: { id: () => current },
   };
-  const events = { applicationProcesses: { whose(query) {
-    assert.equal(query.bundleIdentifier, "com.spotify.client");
-    return [{ keystroke(key, { using }) {
-      if (denied) throw new Error("not allowed to send keystrokes");
-      assert.equal(front, "com.spotify.client");
-      presses.push([key, ...using]);
-      if (switchAway) front = "Other app";
-    } }];
-  } } };
+  const events = { keystroke(key, { using }) {
+    assert.equal(front, "com.spotify.client");
+    presses.push([key, ...using]);
+  } };
   const ctx = vm.createContext({
-    ObjC: { import() {}, unwrap: s => s },
-    $: { NSWorkspace: { sharedWorkspace: workspace }, NSRunningApplication: { runningApplicationsWithBundleIdentifier: () => ({ count: 1 }) },
-      NSRunLoop: { currentRunLoop: { runModeBeforeDate() {} } }, NSDate: { dateWithTimeIntervalSinceNow() {} } },
+    ObjC: { import() {}, bindFunction() {}, unwrap: s => s },
+    $: {
+      NSWorkspace: { sharedWorkspace: workspace },
+      NSRunningApplication: { runningApplicationsWithBundleIdentifier(bundle) {
+        assert.equal(bundle, "com.spotify.client");
+        return running;
+      } },
+      CGPreflightPostEventAccess: () => !denied && !changed && !terminated,
+      CGRequestPostEventAccess() {
+        if (changed) current = "spotify:track:new";
+        if (terminated) didTerminate = true;
+        return !denied;
+      },
+      CGEventCreateKeyboardEvent: (_source, key, down) => ({ key, down }),
+      CGEventSetFlags: (event, flags) => { event.flags = flags; },
+      CGEventPostToPid: (pid, event) => { presses.push({ pid, ...event }); },
+      kCGEventFlagMaskAlternate: "524288",
+      kCGEventFlagMaskShift: "131072",
+    },
     Application: bundle => bundle === "com.spotify.client" ? app : events,
   });
   vm.runInContext(helper, ctx);
-  return { send: (cmd, value) => JSON.parse(ctx.run([cmd, value])), track, presses, front: () => front };
+  return { send: (cmd, value) => JSON.parse(ctx.run([cmd, value])), track, pid, presses, front: () => front };
 }
 
-test("Like targets the displayed song and restores focus after Spotify receives the shortcut", () => {
+test("the explicit toggle posts Option–Shift–B directly to Spotify without activating it", () => {
   const d = desktop();
-  assert.equal(d.send("like", d.track).ok, true);
-  assert.deepEqual(d.presses, [["b", "option down", "shift down"]]);
+  assert.equal(d.send("toggle-liked-song", d.track).ok, true);
+  assert.deepEqual(d.presses, [
+    { pid: d.pid, key: 0x0b, down: true, flags: 655360 },
+    { pid: d.pid, key: 0x0b, down: false, flags: 655360 },
+  ]);
   assert.equal(d.front(), "Herdr");
-  const other = desktop({ switchAway: true });
-  other.send("like", other.track);
-  assert.equal(other.front(), "Other app");
 });
 
-test("Like handles a changed track and denied Accessibility without sending another key", () => {
-  for (const options of [{ changed: true }, { denied: true }]) {
+test("the toggle skips a changed track, ad, closed Spotify or a process that quit during permission", () => {
+  for (const options of [{ changed: true }, { terminated: true }, { closed: true }]) {
     const d = desktop(options);
-    assert.equal(d.send("like", d.track).ok, false);
+    assert.match(d.send("toggle-liked-song", d.track).error, /track changed/);
     assert.deepEqual(d.presses, []);
     assert.equal(d.front(), "Herdr");
   }
   const d = desktop();
-  assert.equal(d.send("like", "spotify:ad:x").ok, false);
+  assert.equal(d.send("toggle-liked-song", "spotify:ad:x").ok, false);
   assert.deepEqual(d.presses, []);
+});
+
+test("the toggle explains denied Accessibility without posting a key", () => {
+  const d = desktop({ denied: true });
+  assert.deepEqual(d.send("toggle-liked-song", d.track), {
+    ok: false, error: "Allow Herdr in Privacy & Security → Accessibility to toggle Liked Songs.",
+  });
+  assert.deepEqual(d.presses, []);
+  assert.equal(d.front(), "Herdr");
 });
 
 test("My Playlists opens Spotify and leaves it focused", () => {
@@ -112,19 +134,45 @@ const viewScript = readFileSync(new URL("./main.js", import.meta.url), "utf8")
   .replace(/^import .*;\n/gm, "").replace("export default class SpotifyMini", "class SpotifyMini");
 
 function controlHarness() {
-  const calls = [], warnings = [], tasks = [];
+  const calls = [], warnings = [], tasks = [], overlays = [], closed = [];
   const track = { id: "spotify:track:" + id };
   const state = { ok: true, running: true, playing: true, volume: 60, track };
   const viewType = vm.runInNewContext(viewScript + "\nSpotifyMini", {
     View: class {}, appHome: () => "/demo", statusWidth, run() {},
+    openOverlay: overlay => overlays.push(overlay),
+    closeOverlay: id => closed.push(id),
     notify: n => warnings.push(n.body),
-    exec: (_bin, args) => new Promise(resolve => calls.push({ name: args[3], args: args.slice(4),
+    exec: (bin, args) => new Promise(resolve => calls.push({
+      name: bin === "open" ? "open" : args[3], args: bin === "open" ? args : args.slice(4),
       reply: (result = { ok: true }) => resolve({ code: 0, stdout: JSON.stringify(result) }) })),
   });
   const v = Object.assign(new viewType(), { mac: true, block: "spotify-status", player: state, requests: [], revision: 0, observed: 0 });
   const cx = { notify() {}, async sleep() {}, spawn(fn) { tasks.push(fn(cx)); } };
-  return { v, cx, calls, tasks, warnings, state };
+  return { v, cx, calls, tasks, warnings, state, overlays, closed };
 }
+
+test("the primary heart only offers to open the track, even on repeated presses", async () => {
+  const { v, cx, calls, tasks, state, overlays, closed } = controlHarness();
+  v.control("like", cx);
+  v.control("like", cx);
+  assert.equal(calls.length, 0);
+  assert.equal(overlays.length, 2);
+  for (const overlay of overlays) {
+    assert.equal(overlay.props.likeMenu.track, state.track.id);
+    assert.equal(overlay.props.likeMenu.allowToggle, false);
+  }
+  v.likeMenu = overlays[0].props.likeMenu;
+  v.overlay = "o1";
+  v.toggleLikedSong(cx);
+  assert.equal(calls.length, 0);
+  v.openUri(v.likeMenu.track, cx);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, "open");
+  assert.deepEqual(Array.from(calls[0].args), ["-b", "com.spotify.client", state.track.id]);
+  calls[0].reply();
+  await Promise.all(tasks);
+  assert.deepEqual(closed, ["o1"]);
+});
 
 test("rapid transport presses survive a pending command and a slow readback", async () => {
   const { v, cx, calls, tasks, state } = controlHarness();
@@ -159,11 +207,18 @@ test("rapid transport presses survive a pending command and a slow readback", as
   assert.equal(v.player.track.id, state.track.id);
 });
 
-test("a Like permission dialog leaves playback available", async () => {
-  const { v, cx, calls, tasks, warnings, state } = controlHarness();
-  v.control("like", cx);
+test("the heart menu sends the toggle only after selection and leaves playback available", async () => {
+  const { v, cx, calls, tasks, warnings, state, overlays, closed } = controlHarness();
+  v.openLikeMenu(state.track.id, { x: 90, y: 40 }, true);
+  assert.equal(calls.length, 0);
+  assert.equal(overlays[0].props.likeMenu.track, state.track.id);
+  v.likeMenu = overlays[0].props.likeMenu;
+  v.overlay = "o1";
+  v.toggleLikedSong(cx);
+  v.toggleLikedSong(cx);
   v.control("toggle", cx);
-  assert.deepEqual(calls.map(c => c.name), ["like", "pause"]);
+  assert.deepEqual(calls.map(c => c.name), ["toggle-liked-song", "pause"]);
+  assert.deepEqual(Array.from(calls[0].args), [state.track.id]);
   calls[0].reply({ ok: false, error: "Accessibility permission needed" });
   calls[1].reply();
   await new Promise(resolve => setImmediate(resolve));
@@ -172,6 +227,7 @@ test("a Like permission dialog leaves playback available", async () => {
   calls[3].reply({ ...state, playing: false });
   await Promise.all(tasks);
   assert.deepEqual(warnings, ["Accessibility permission needed"]);
+  assert.deepEqual(closed, ["o1"]);
 });
 
 test("one Pause survives stale playing reports and a duplicate click on the same rendered glyph", async () => {

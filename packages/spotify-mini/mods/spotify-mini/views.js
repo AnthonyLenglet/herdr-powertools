@@ -9,7 +9,7 @@ const STATUS_SCROLL_PAUSE_MS = 2000;
 const icon = (name, size) => svg("mods/spotify-mini/" + name + ".svg").size(size).flex_none();
 const label = (text, size, color) => div().min_w(0).truncate().text_size(size).text_color(color).child(text);
 const canLike = s => Boolean(s.track?.id?.startsWith("spotify:track:"));
-const likeTip = "Like / unlike this song in Spotify";
+const likeTip = "Save song in Spotify · Right-click for Like / Unlike";
 const keySymbols = { ctrl: "⌃", cmd: "⌘", alt: "⌥", shift: "⇧", left: "←", right: "→", up: "↑", down: "↓" };
 function globalChord(command, bindings) {
   const key = bindings.find(binding => binding.section === "global" && binding.action === "spotify-mini." + command);
@@ -67,7 +67,7 @@ function marquee(v, id, text, size, color, { bold = false, statusContext } = {})
     .on_size_change(measure("clip")).child(line);
 }
 
-function button(t, id, title, action, { glyph, size = 24, primary = false, disabled = false, pressed = false, text } = {}) {
+function button(t, id, title, action, { glyph, size = 24, primary = false, disabled = false, pressed = false, text, onRightClick } = {}) {
   let el = h_flex().id(id).h(size).flex_none().items_center().justify_center().rounded(primary ? size / 2 : 5)
     .text_size(12).gap(6).text_color(primary ? "#082412" : t.foreground)
     .role("button").accessibility_label(title).tooltip(title);
@@ -78,6 +78,10 @@ function button(t, id, title, action, { glyph, size = 24, primary = false, disab
   if (text) el = el.child(text);
   if (disabled) return el.opacity(0.4);
   return el.cursor_pointer().hover(s => primary ? s.opacity(0.85) : s.bg(t.hover))
+    .when(Boolean(onRightClick), button => button.on_mouse_down("right", (e, cx) => {
+      cx.stop_propagation();
+      onRightClick(e.position);
+    }))
     .on_click((_e, cx) => { cx.stop_propagation(); action(cx); });
 }
 
@@ -97,12 +101,27 @@ function controls(v, t, small) {
     // A click belongs to the glyph that was drawn. A delayed/duplicate Pause
     // callback must still send Pause even if the underlying model now says paused.
     const action = cmd === "toggle" && s.running && s.track ? (s.playing ? "pause" : "play") : cmd;
-    group.child(button(t, cmd, key ? tip + " (" + key + ")" : tip, cx => v.control(action, cx), {
+    group.child(button(t, cmd, key ? tip + " (" + key + ")" : tip,
+      cx => v.control(action, cx, cmd === "like" ? s.track.id : undefined), {
       glyph, disabled: !v.mac || disabled, pressed: v.pressed === cmd || v.desktopAction === cmd,
       size: small ? 27 : cmd === "toggle" ? 46 : 36, primary: !small && cmd === "toggle",
+      onRightClick: cmd === "like" ? at => v.openLikeMenu(s.track.id, at, true) : undefined,
     }));
   }
   return group;
+}
+
+export function likedSongMenu(v, t) {
+  const row = (id, title, action) =>
+    h_flex().id(id).h(28).px(8).gap(7).items_center().rounded(4)
+      .text_size(13).text_color(t.foreground).role("button").accessibility_label(title)
+      .when(!v.desktopAction, row => row.cursor_pointer().hover(s => s.bg(t.hover))
+        .on_click((_e, cx) => action(cx)))
+      .child(icon("like", 14)).child(title);
+  return v_flex().size_full().p(4).bg(t.popover)
+    .child(row("open-track", "Open song in Spotify to save", cx => v.openUri(v.likeMenu.track, cx)))
+    .when(v.likeMenu.allowToggle, menu => menu.child(
+      row("toggle-liked-song", v.desktopAction ? "Sending shortcut…" : "Toggle Like / Unlike", cx => v.toggleLikedSong(cx))));
 }
 
 export function statusBar(v, t, hidden, cx) {

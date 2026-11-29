@@ -81,38 +81,56 @@ function wait(seconds) {
 }
 
 
-// Spotify's library toggle is a desktop shortcut. Keep it tied to the track the
-// person saw. Only restore the original app if Spotify still owns the focus.
-function desktopShortcut(command, expected) {
+function toggleLikedSong(expected) {
+  const running = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(BUNDLE);
+  const trackChanged = "The track changed. Open the heart menu on the current track.";
+  if (!Number(running.count) || !/^spotify:track:/.test(expected)) throw new Error(trackChanged);
+  const target = running.objectAtIndex(0);
+  const pid = Number(target.processIdentifier);
+  if (!Number.isInteger(pid) || pid <= 0) throw new Error(trackChanged);
   const app = Application(BUNDLE);
-  const previous = workspace.frontmostApplication;
-  const front = () => ObjC.unwrap(workspace.frontmostApplication.bundleIdentifier);
   const checkTrack = () => {
     let id;
     try { if (app.running()) id = app.currentTrack.id(); } catch (_) { /* Nothing loaded. */ }
-    if (id !== expected || !/^spotify:track:/.test(expected))
-      throw new Error("The track changed. Try Like on the current track.");
+    if (id !== expected || target.isTerminated) throw new Error(trackChanged);
   };
-  const like = command === "like";
-  if (like) checkTrack();
+  checkTrack();
+
+  ObjC.import("CoreGraphics");
+  // The JXA bridge metadata predates these permission APIs.
+  ObjC.bindFunction("CGPreflightPostEventAccess", ["bool", []]);
+  ObjC.bindFunction("CGRequestPostEventAccess", ["bool", []]);
+  if (!$.CGPreflightPostEventAccess() && !$.CGRequestPostEventAccess())
+    throw new Error("Allow Herdr in Privacy & Security → Accessibility to toggle Liked Songs.");
+
+  const key = 0x0b; // kVK_ANSI_B
+  const down = $.CGEventCreateKeyboardEvent(null, key, true);
+  const up = $.CGEventCreateKeyboardEvent(null, key, false);
+  if (!down || !up) throw new Error("macOS could not create Spotify's Like/Unlike shortcut. Try again.");
+  const flags = $.kCGEventFlagMaskAlternate | $.kCGEventFlagMaskShift;
+  $.CGEventSetFlags(down, flags);
+  $.CGEventSetFlags(up, flags);
+  // Permission prompts can outlast a song. Check again just before posting.
+  checkTrack();
+  $.CGEventPostToPid(pid, down);
+  $.CGEventPostToPid(pid, up);
+  return { ok: true };
+}
+
+function openPlaylists() {
+  const app = Application(BUNDLE);
+  const front = () => ObjC.unwrap(workspace.frontmostApplication.bundleIdentifier);
   const events = Application("com.apple.systemevents");
   try {
     app.activate();
     const end = Date.now() + 3000;
     while (front() !== BUNDLE && Date.now() < end) sleep(0.05);
     if (front() !== BUNDLE) throw new Error("Spotify could not take keyboard focus.");
-    const process = events.applicationProcesses.whose({ bundleIdentifier: BUNDLE })[0];
-    if (like) checkTrack();
-    if (front() !== BUNDLE) throw new Error("Spotify lost keyboard focus.");
-    process.keystroke(like ? "b" : "1", { using: ["option down", "shift down"] });
-    if (like) sleep(0.12);
+    events.keystroke("1", { using: ["option down", "shift down"] });
   } catch (e) {
     if (/accessib|assistive|keystrokes|not authorized|-1743|1002/i.test(String(e)))
       throw new Error("Allow Herdr in Privacy & Security → Accessibility and under Automation → System Events.");
     throw e;
-  } finally {
-    if (like && front() === BUNDLE && ObjC.unwrap(previous.bundleIdentifier) !== BUNDLE)
-      previous.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
   }
   return { ok: true };
 }
@@ -123,7 +141,8 @@ function run(args) {
     if (command === "state") return JSON.stringify(read());
     if (command === "wait") return JSON.stringify(wait(20));
     if (command === "cover") return JSON.stringify(cover(value, file));
-    if (command === "like" || command === "playlists") return JSON.stringify(desktopShortcut(command, value));
+    if (command === "toggle-liked-song") return JSON.stringify(toggleLikedSong(value));
+    if (command === "playlists") return JSON.stringify(openPlaylists());
     const app = Application(BUNDLE);
     switch (command) {
       case "toggle":

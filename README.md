@@ -26,7 +26,7 @@ Each feature has a page with everything it does: every key, limit and edge case.
 | [Back and Forward](docs/back-forward.md) | Return to the tab and pane you left | `back-and-forward` |
 | [Power Tools Settings](docs/powertools-settings.md) | Configure external apps and Quick Actions from the command palette | `powertools-settings` |
 | [Quick Actions](docs/quick-actions.md) | Run saved commands for the current project | `quick-actions` |
-| [Spotify Mini](docs/spotify-mini.md) | Control the Mac's Spotify player, like a song and open pinned playlists | `spotify-mini` |
+| [Spotify Mini](docs/spotify-mini.md) | Control the Mac's Spotify player, open a song to save it and open pinned playlists | `spotify-mini` |
 | [Go to File](docs/go-to-file.md) | Any file of the project, by some of its name | `go-to-file` |
 | [File Explorer](docs/file-actions.md) | The Files panel with icons, change marks, drag and drop and search shortcuts | `file-explorer` |
 | [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `toast-names` |
