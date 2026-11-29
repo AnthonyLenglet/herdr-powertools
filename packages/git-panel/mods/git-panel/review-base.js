@@ -19,6 +19,11 @@ function bind(cx) {
 
 const label = (ref) => ref.replace(/^refs\/(heads|remotes)\//, "");
 
+export function missingUpstreamBadge(t, branch) {
+  const tip = branch.upstream ? `Git can no longer find ${branch.upstream}` : "Git can no longer find the configured upstream";
+  return div().flex_none().text_size(10.5).text_color(t.ansi1).tooltip(tip).child("Upstream missing");
+}
+
 export default class BranchPicker {
   init(cx) {
     const p = props();
@@ -69,7 +74,7 @@ export default class BranchPicker {
         .child(div().truncate().text_size(12.5).text_color(t.foreground).child(row.name))
         .when(Boolean(row.subject), (e) => e.child(div().truncate().text_size(11).text_color(t.muted).child(row.subject))))
       .child(h_flex().flex_none().gap(6).items_center().text_size(11)
-        .when(Boolean(row.gone), (e) => e.child(div().text_color(t.ansi1).child("Upstream gone")))
+        .when(Boolean(row.gone), (e) => e.child(missingUpstreamBadge(t, row)))
         .when(Boolean(row.ahead), (e) => e.child(div().text_color(t.ansi2).child(`↑${row.ahead}`)))
         .when(Boolean(row.behind), (e) => e.child(div().text_color(t.muted).child(`↓${row.behind}`)))
         .when(Boolean(state), (e) => e.child(div().text_color(t.dim).child(state))));

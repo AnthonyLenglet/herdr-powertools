@@ -352,7 +352,7 @@ commit 18 "Noor Haddad" "feat(file-editor): scale the minimap to the longest lin
 printf '\n// Not drawn yet: the editor gives a mod no scroll position.\n' >> packages/file-editor/mods/file-editor/minimap.js
 commit 9 "Noor Haddad" "docs(file-editor): say why the minimap is not drawn"
 
-# a local branch nobody pushed
+# a local branch whose upstream was deleted
 git checkout -q -b feat/usage-export main~1
 w packages/agent-usage/mods/agent-usage/export.js <<'X'
 // The shown range as CSV: one line a day and project.
@@ -364,10 +364,13 @@ git checkout -q main
 # a remote that is one commit behind main, and has the pull request's branch
 git init -q --bare "$DEMO/remotes/herdr-app.git"
 git remote add origin "$DEMO/remotes/herdr-app.git"
-git push -q origin main~1:refs/heads/main feat/editor-minimap herdr-0.1.17 herdr-0.1.18 2>/dev/null
+git push -q origin main~1:refs/heads/main feat/editor-minimap feat/usage-export herdr-0.1.17 herdr-0.1.18 2>/dev/null
 git fetch -q origin
 git branch -q --set-upstream-to=origin/main main
 git branch -q --set-upstream-to=origin/feat/editor-minimap feat/editor-minimap
+git branch -q --set-upstream-to=origin/feat/usage-export feat/usage-export
+git --git-dir="$DEMO/remotes/herdr-app.git" update-ref -d refs/heads/feat/usage-export
+git fetch -q --prune origin
 
 # a stash, then what is not committed: one staged file, one changed, one new. The changed one has a
 # hunk of short lines, which the diff picture shows side by side, and one of long lines.

@@ -18,7 +18,7 @@ import { v_flex, h_flex, TextareaState, Textarea, Scrollbar, v_virtual_list, Vir
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, nextCommand, run, shared, setShared, layout, checking, window as app } from "herdr";
 import Menu, { any, height } from "./menu.js";
 import Naming from "./naming.js";
-import BranchPicker from "./review-base.js";
+import BranchPicker, { missingUpstreamBadge } from "./review-base.js";
 import Confirm from "./confirm.js";
 import Failure from "./failure.js";
 import * as ops from "./ops.js";
@@ -88,6 +88,7 @@ function unwrap(text) {
 const stands = (st) => ({ branch: st.branch, changes: new Set([...st.staged, ...st.unstaged].map((f) => f.path)).size, ahead: st.ahead, behind: st.behind });
 const markColor = (t, mark) => (mark === "A" || mark === "U" ? t.ansi2 : mark === "D" || mark === "!" ? t.ansi1 : t.blocked);
 const checkColor = (t, state) => (state === "fail" ? t.ansi1 : state === "running" ? t.blocked : t.ansi2);
+const branchPill = (p) => p.kind === "head" || p.kind === "remote";
 
 // A mod pane (the diff, the editor) is in no folder: while one has the focus, the panel goes
 // on showing the repository of the terminal that had it before, in that tab. With nothing
@@ -467,7 +468,7 @@ export default class GitPanel extends View {
     }
     for (const r of this.remotes) if (!synced.has(r.name)) add(r.sha, { kind: "remote", name: r.name });
     for (const t of this.tags) add(t.sha, { kind: "tag", name: t.name });
-    if (head && !this.status.branch) add(head, { kind: "head", name: "HEAD", current: true });
+    if (head && !this.status.branch) add(head, { kind: "detached", name: "HEAD", current: true });
     for (const list of pills.values()) list.sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)));
     this.pills = pills;
   }
@@ -874,16 +875,17 @@ export default class GitPanel extends View {
     else if (p.current) el.bg(color).text_color(t.background).font_semibold();
     else if (p.kind === "head") el.border_1().border_color(color).text_color(t.foreground);
     else el.border_1().border_color(t.border).text_color(t.muted);
+    if (branchPill(p)) el.id(`git-graph-branch-${p.kind}-${p.name}`).tooltip(p.name);
     if (p.kind === "tag") el.child(svg(ICON("tag")).size(9).flex_none());
     el.child(div().min_w(0).truncate().child(p.name));
     if (p.synced) el.child(svg(ICON("remote")).size(9).flex_none().opacity(0.75));
     return el;
   }
 
-  graphRow(c, row, t) {
+  graphRow(c, row, pills, t) {
     const work = c.sha === WORK;
     const selected = work ? this.sel?.kind === "work" : this.sel?.kind === "commit" && this.sel.sha === c.sha;
-    const pills = this.pills.get(c.sha) ?? [], runState = this.hub?.runs?.[c.sha]?.state;
+    const runState = this.hub?.runs?.[c.sha]?.state;
     const el = h_flex().w_full().h(ROW).flex_none().pr(10).gap(6).items_center().when(selected, (e) => e.bg(t.selected))
       .child(this.cell(row, c, t, c.sha === this.status.oid));
     // At most half the row is names: the subject keeps the rest.
@@ -907,7 +909,7 @@ export default class GitPanel extends View {
   graph(t) {
     // A previous list can ask for its rows while a checkout jump loads a shorter history.
     // Its count, keys and lane geometry must all come from the same read.
-    const commits = this.commits, rows = this.rows, n = commits.length, root = this.root, on = this.on;
+    const commits = this.commits, rows = this.rows, pills = this.pills, n = commits.length, root = this.root, on = this.on;
     if (!n) return div().flex_1().min_h(0).p(14).text_color(t.dim).child(this.error ?? (this.loading ? "Reading the repository…" : "No commits yet"));
     return v_flex().flex_1().min_h(0)
       // The wheel near the end reads the next page; the "Load more" row is there as well.
@@ -915,7 +917,10 @@ export default class GitPanel extends View {
         .on_scroll_wheel((_e, cx) => { if (this.nearEnd()) this.loadMore(cx); })
         .child(v_virtual_list("git-panel", n, ROW, (i) => commits[i].sha, (range) => {
           const out = [];
-          for (let i = range.start; i < Math.min(n, range.end); i++) out.push(this.graphRow(commits[i], rows[i], t));
+          for (let i = range.start; i < Math.min(n, range.end); i++) {
+            const c = commits[i];
+            out.push(this.graphRow(c, rows[i], pills.get(c.sha) ?? [], t));
+          }
           return out;
         }).track_scroll(this.scroll).size_full()
           .on_item_click((sha, cx) => {
@@ -926,7 +931,10 @@ export default class GitPanel extends View {
             if (root !== this.root || on !== this.on) return;
             if (sha === WORK) return this.menu({ kind: "work", staged: this.status.staged.length, unstaged: this.status.unstaged.length });
             const c = this.commits[this.index.get(sha)];
-            if (c) this.menu({ kind: "commit", sha, subject: c.subject, run: this.hub?.runs?.[sha] ?? null });
+            if (c) {
+              const branches = (pills.get(sha) ?? []).filter(branchPill).map((p) => p.name);
+              this.menu({ kind: "commit", sha, subject: c.subject, branches, run: this.hub?.runs?.[sha] ?? null });
+            }
           }))
         .child(Scrollbar.vertical("git-panel").viewport_from_layout().absolute().inset_0()))
       .when(this.more, (el) => el.child(h_flex().id("git-more").flex_none().h(26).px(12).items_center().border_t(1).border_color(t.border).text_size(11.5).text_color(t.muted).cursor_pointer()
@@ -979,7 +987,7 @@ export default class GitPanel extends View {
           .child(svg(CHROME("git-branch")).size(12).flex_none())
           .child(div().min_w(0).truncate().text_color(t.foreground).child(branch))
           .child(svg(CHROME("chevron-down")).size(10).flex_none())
-          .when(Boolean(h?.gone), (x) => x.child(div().flex_none().text_size(10.5).text_color(t.ansi1).child("upstream gone"))))
+          .when(Boolean(h?.gone), (x) => x.child(missingUpstreamBadge(t, h))))
         .child(h_flex().flex_none().p(2).gap(2).rounded(8).bg(t.raised).child(tab("graph", "Graph")).child(tab("refs", "Refs")))))
       .when(Boolean(this.state), (e) => e.child(div().px(14).py(5).text_size(11.5).bg(t.blocked + "22").text_color(t.foreground).child(`${this.state} in progress: finish or abort it in a terminal. Actions wait until then.`)))
       .when(Boolean(this.note), (e) => e.child(h_flex().id("git-note").px(14).py(5).gap(8).items_start().text_size(11.5)
@@ -1045,7 +1053,7 @@ export default class GitPanel extends View {
       const current = h.name === this.status.branch, pr = this.pullOf(h);
       const after = [];
       if (pr) after.push(this.pr(t, pr));
-      if (h.gone) after.push(small("gone", t.ansi1));
+      if (h.gone) after.push(missingUpstreamBadge(t, h));
       if (h.ahead) after.push(small(`↑${h.ahead}`, t.muted));
       if (h.behind) after.push(small(`↓${h.behind}`, t.muted));
       after.push(small(git.ago(h.time)));

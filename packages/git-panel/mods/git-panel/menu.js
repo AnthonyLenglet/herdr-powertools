@@ -2,7 +2,7 @@
 // remotes, hub, kind, … } }. `branch` is the one HEAD is on (null: detached) and `head` its
 // commit, as the panel showed them; `remotes` the remotes' names; `hub` the repository's
 // address on GitHub, or null. `kind` says what was clicked, and what else is there:
-//   "commit": { sha, subject, run? }            run: its workflow run on GitHub
+//   "commit": { sha, subject, branches?, run? }  run: its workflow run on GitHub
 //   "branch": { name, sha, upstream, remote, remoteBranch, ahead, behind, gone, pr? }
 //   "remote": { name ("origin/x"), sha, remote, short, local }   local: a local branch has that name
 //   "tag":    { name, sha, release? }
@@ -61,6 +61,9 @@ function rows(m) {
   if (m.kind === "commit") {
     out.push({ section: `${short(m.sha)}  ${m.subject ?? ""}` });
     out.push(copy("Copy Commit ID", m.sha), copy("Copy Subject", m.subject ?? ""));
+    const branches = [...new Set(m.branches)];
+    if (branches.length === 1) out.push(copy("Copy Branch Name", branches[0]));
+    else for (const name of branches) out.push({ ...copy(`Copy ${name}`, name), tip: name });
     // At the commit HEAD is on, a new branch can be switched to without touching a file.
     out.push({ label: "New Branch Here…", icon: "branch", rule: true, act: naming({ what: "branch", at: m.sha, go: m.sha === m.head }) });
     out.push({ label: "New Tag Here…", icon: "tag", act: naming({ what: "tag", at: m.sha }) });
@@ -250,7 +253,7 @@ export default class Menu {
               .hover((s) => s.bg(t.hover))
               .on_click(() => choose(r))
               .child(ICON[r.icon] ? svg(ICON[r.icon]).size(14).flex_none().text_color(t.muted) : div().w(14).flex_none())
-              .child(div().flex_1().min_w(0).truncate().child(r.label))
+              .child(div().flex_1().min_w(0).truncate().when(Boolean(r.tip), (el) => el.tooltip(r.tip)).child(r.label))
               .when(Boolean(r.state), (el) => el.child(stands(t, r.state))))));
   }
 }
