@@ -8,8 +8,8 @@ The gallery calls this mod Mark Agents Unread, and the sidebar heading is Agents
 
 - `main.js`: the list. `settle()` drops the marks that have served; `render()` turns a marked idle agent's status into `done` before anything is drawn; `row()` wraps the status dot in the click target and opens the menu on right-click.
 - Hide names (see `hide-names.md`): `render()` reads the flag (`this.hidden`, for `subRow()` too); a row's name, its detail, its machine, a space group's header and a sub-agent's name are drawn through `alias.js`.
-- `unread.js`: the marks and every change to them. `menu.js`: a row's right-click menu (mark as unread or read, pin or unpin, close an idle agent). The mod opens itself for it, with `props().menu`.
-- A hovered row shows the pin button, and for an idle agent not marked unread a close button beside it (the menu's Close follows the same rule): `pane.close` on the agent's pane, which ends its terminal.
+- `unread.js`: the marks and every change to them. `menu.js`: a row's right-click menu. The mod opens itself for it, with `props().menu`.
+- A hovered row shows the pin or unpin button. Both the row and its menu offer Close for an unpinned idle agent with a pane and no unread mark. The action calls `pane.close`, which ends the terminal.
 - State lives in shared `agents.unread`: `{ address: { left } }`. `left` means another pane has had the focus since the mark.
 - Key command: `mark-agents-unread.toggle`, for the agent being looked at. It is not bound; it is in the command palette. `cmd-alt-1`…`cmd-alt-9` in `global` run `agent.select:N`, which follows this list's drawn order (`setAgentOrder()` in `render()`).
 

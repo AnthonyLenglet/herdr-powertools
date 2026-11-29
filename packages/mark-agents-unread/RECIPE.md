@@ -6,7 +6,7 @@ Mark an idle agent unread when you want to return to its answer later. It moves 
 
 ## What you see
 
-Keep the familiar Agents sidebar and its priority groups for agents that need attention, are done, are working or are idle. At the end of an idle row, use the existing status-dot space for a clickable ring. An unread agent takes the Done color. On hover, show Pin and, for an unmarked idle agent, Close.
+Keep the familiar Agents sidebar and its priority groups for agents that need attention, are done, are working or are idle. At the end of an idle row, use the existing status-dot space for a clickable ring. An unread agent takes the Done color. Show Pin or Unpin on hover. Offer Close on hover and in the row's menu for unpinned idle agents with a pane and no unread mark.
 
 ## How it behaves
 

@@ -413,8 +413,8 @@ export default class Agents extends View {
           cx.notify();
         })
         .child(svg(`mods/workspace-chrome/${isPinned ? "pin-off" : "pin"}.svg`).size(13));
-      // Only an idle agent can be closed from here, not one marked unread: its pane goes, and its terminal ends.
-      const closable = a.status === "idle" && Boolean(a.pane);
+      // Closing the pane ends the terminal. Offer it only for unpinned agents shown as idle.
+      const closable = !isPinned && a.status === "idle" && Boolean(a.pane);
       const close = div()
         .id(`close-${a.address}`)
         .flex_none()
