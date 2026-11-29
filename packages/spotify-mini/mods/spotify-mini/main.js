@@ -300,8 +300,8 @@ export default class SpotifyMini extends View {
     cx.stop_propagation();
   }
 
-  render() {
+  render(cx) {
     const t = theme();
-    return this.block ? statusBar(this, t, shared("names.hidden") === true) : panel(this, t);
+    return this.block ? statusBar(this, t, shared("names.hidden") === true, cx) : panel(this, t);
   }
 }

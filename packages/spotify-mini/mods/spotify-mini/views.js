@@ -1,10 +1,11 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, v_flex, Input, Slider, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
 
-import { keys, settings } from "herdr";
+import { keys, settings, window } from "herdr";
 import { scrollDistance } from "./display.js";
 
 const GREEN = "#1ed760";
+const STATUS_SCROLL_PAUSE_MS = 2000;
 const icon = (name, size) => svg("mods/spotify-mini/" + name + ".svg").size(size).flex_none();
 const label = (text, size, color) => div().min_w(0).truncate().text_size(size).text_color(color).child(text);
 const canLike = s => Boolean(s.track?.id?.startsWith("spotify:track:"));
@@ -15,11 +16,38 @@ function globalChord(command, bindings) {
   return key?.keys.split("-").map(part => keySymbols[part] || part.toUpperCase()).join("");
 }
 
+function scrollStatus(line, m, distance, cx) {
+  if (distance <= 1 || window()?.visible === false) {
+    m.motion = null;
+    return;
+  }
+  if (m.motion?.distance !== distance) m.motion = { distance, offset: 0 };
+  const motion = m.motion;
+  const duration = Math.max(2000, Math.ceil(distance * 90));
+  line.left(motion.offset).transition("left", { duration, easing: "ease-in-out" });
+  if (motion.pending) return;
+  motion.pending = true;
+
+  // GPUI moves the label. Wake the view only to send the next destination.
+  cx.spawn(async cx => {
+    await cx.sleep(STATUS_SCROLL_PAUSE_MS + (motion.started ? duration : 0));
+    if (m.motion !== motion) return;
+    if (window()?.visible === false) {
+      m.motion = null;
+      return;
+    }
+    motion.offset = motion.offset === 0 ? -distance : 0;
+    motion.started = true;
+    motion.pending = false;
+    cx.notify();
+  });
+}
+
 // Measure the natural unwrapped label and the actual space left by its siblings.
-// GPUI animates the offset between layout changes without a JavaScript frame timer.
-function marquee(v, id, text, size, color, bold = false) {
+function marquee(v, id, text, size, color, { bold = false, statusContext } = {}) {
   let m = v.marquees.get(id);
   if (!m || m.text !== text) {
+    if (m) m.motion = null;
     m = { text, generation: (m?.generation ?? 0) + 1 };
     v.marquees.set(id, m);
   }
@@ -33,7 +61,8 @@ function marquee(v, id, text, size, color, bold = false) {
   const line = div().id(key + "-text").flex_none().relative().whitespace_nowrap()
     .text_size(size).text_color(color).when(bold, el => el.font_semibold())
     .on_size_change(measure("natural")).child(text);
-  if (distance > 1) line.loop("left", { from: 0, to: -distance, period: Math.max(2600, distance * 75), easing: "linear" });
+  if (statusContext) scrollStatus(line, m, distance, statusContext);
+  else if (distance > 1) line.loop("left", { from: 0, to: -distance, period: Math.max(2600, distance * 75), easing: "linear" });
   return h_flex().id(key + "-clip").w_full().min_w(0).overflow_hidden()
     .on_size_change(measure("clip")).child(line);
 }
@@ -76,7 +105,7 @@ function controls(v, t, small) {
   return group;
 }
 
-export function statusBar(v, t, hidden) {
+export function statusBar(v, t, hidden, cx) {
   const s = v.player;
   const bar = h_flex().size_full().min_w(0).px(3).items_center().bg(t.chrome).border_t(1).border_color(t.border);
   if (!v.mac) return bar;
@@ -86,8 +115,12 @@ export function statusBar(v, t, hidden) {
   if (s.running && s.track) {
     const song = hidden ? "Spotify" : [s.track.title, s.track.artist].filter(Boolean).join(" · ") || "Spotify";
     open.tooltip(song + " — Open player").child(div().flex_1().min_w(0)
-      .child(marquee(v, "status-title", song, 11.5, t.foreground)));
-  } else open.tooltip("Open Spotify Mini");
+      .child(marquee(v, "status-title", song, 11.5, t.foreground, { statusContext: cx })));
+  } else {
+    const marquee = v.marquees.get("status-title");
+    if (marquee) marquee.motion = null;
+    open.tooltip("Open Spotify Mini");
+  }
   bar.child(open);
   if (s.running && s.track) bar.child(controls(v, t, true));
   return bar;
@@ -164,7 +197,7 @@ export function panel(v, t) {
     .child(div().flex_1()).child(playingMark(s.playing)).child(label(status, 11, PLAYER.muted))
     .child(button(PLAYER, "close", "Close (Escape)", () => v.closePanel(), { text: "×" }));
   const info = v_flex().flex_1().min_w(0).gap(5)
-    .child(marquee(v, "player-title", title, 22, PLAYER.foreground, true));
+    .child(marquee(v, "player-title", title, 22, PLAYER.foreground, { bold: true }));
   if (subtitle) info.child(track ? marquee(v, "player-artist", subtitle, 14, "#cee6d6") :
     div().text_size(12).text_color(PLAYER.muted).child(subtitle));
   if (track?.album && track.album !== title) info.child(label(track.album, 11, "#a8c0af").tooltip(track.album));

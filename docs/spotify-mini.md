@@ -8,7 +8,7 @@ The preview shows the 5:34 version from *Stray Feathers*. [Listen to Stargazer o
 
 ## Playback and Like
 
-The status bar keeps the track, artist, Previous, Play/Pause, Next and Like visible while playing **and while paused**. The equalizer at the left animates during playback and stays still on pause. Long text scrolls within the space beside the controls. Click the equalizer or track to open the player. When Spotify closes or has no track, the resting equalizer opens the player. Hide Names changes the status text and tooltip to “Spotify.”
+The status bar keeps the track, artist, Previous, Play/Pause, Next and Like visible while playing **and while paused**. The equalizer at the left animates during playback and stays still on pause. Long text scrolls slowly beside the controls. It eases into motion, slows to a stop and rests for two seconds at each end. Click the equalizer or track to open the player. When Spotify closes or has no track, the resting equalizer opens the player. Hide Names changes the status text and tooltip to “Spotify.”
 
 The heart sends Spotify's **Like/Dislike** shortcut. Clicking again can remove a saved song. Its outline identifies the action. Spotify's desktop scripting interface supplies no reliable saved-state indicator. It only enables for Spotify tracks. The command briefly focuses Spotify and returns to Herdr when Spotify still has focus. [Spotify's keyboard shortcuts](https://support.spotify.com/us/article/keyboard-shortcuts/)
 

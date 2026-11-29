@@ -10,7 +10,7 @@ Place a 32 px resting equalizer before the workspace navigation arrows in the 28
 
 ## How it behaves
 
-Ctrl+Cmd+M or the status title opens the player. Space toggles playback, Left and Right change tracks, Up and Down change the app volume and L toggles Like. Long labels scroll only when clipped. Pausing preserves every item and its position. Bind Ctrl+Cmd+P to play/pause, Ctrl+Cmd+Left/Right to previous/next, Ctrl+Cmd+Up/Down to volume and Ctrl+Cmd+L to Like throughout Herdr. A pin has a name and a Spotify playlist link. Save it, open it in Spotify or remove it. Saving the same playlist again updates its name.
+Ctrl+Cmd+M or the status title opens the player. Space toggles playback, Left and Right change tracks, Up and Down change the app volume and L toggles Like. Long labels scroll only when clipped. The status title moves slowly with ease-in-out and holds for two seconds at each end. Pausing preserves every item and its position. Bind Ctrl+Cmd+P to play/pause, Ctrl+Cmd+Left/Right to previous/next, Ctrl+Cmd+Up/Down to volume and Ctrl+Cmd+L to Like throughout Herdr. A pin has a name and a Spotify playlist link. Save it, open it in Spotify or remove it. Saving the same playlist again updates its name.
 
 ## Built from
 
