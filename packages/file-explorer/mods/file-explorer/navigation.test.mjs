@@ -2,6 +2,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { view } from "../../../../docs/tests/mod-view.mjs";
 
+test("a file row requests a preview on one click and a permanent tab on double-click", () => {
+  const requests = [];
+  const panel = view(new URL("./main.js", import.meta.url), {
+    focused: () => ({ tab: "tab" }),
+    panes: () => [{ pane: "pane", tab: "tab", mod: "file-editor" }],
+    setShared: (key, request) => requests.push([key, request.temporary]),
+    run() {},
+  });
+  panel.root = "/project";
+  const cx = { notify() {} };
+  for (const count of [1, 2]) {
+    panel.drag = { path: "file" };
+    panel.release(cx, "file", count);
+  }
+  panel.drag = { path: "file", moving: true };
+  panel.release(cx, "file", 1);
+  panel.drag = { path: "file" };
+  panel.release(cx, "another", 1);
+  assert.deepEqual(requests, [["file-editor.open", true], ["file-editor.open", false]]);
+});
+
 test("keyboard navigation follows visible tree rows and the explicit reveal opens only the ancestor path", () => {
   const opened = [], scrolled = [], toggled = [];
   let file = "lib/src/main.js", refreshed = 0;

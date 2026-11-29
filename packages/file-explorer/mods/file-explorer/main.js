@@ -576,14 +576,17 @@ export default class Files extends View {
   }
 
   // The button went up: a drop where the drag was aimed, else a click on what was pressed.
-  release(cx, click) {
+  release(cx, path, clickCount) {
     const d = this.drag, o = this.over;
     this.drag = null;
     this.over = null;
     if (d && o) {
       const to = ops.join(o.dir, d.name);
       this.act({ op: "move", root: this.root, on: this.on, from: d.path, to, dropped: true }, cx);
-    } else if (d && click) click(d);
+    } else if (d && !d.moving && d.path === path) {
+      if (d.dir) this.toggle(path, cx);
+      else this.open(path, clickCount === 1);
+    }
     cx.notify();
   }
 
@@ -611,13 +614,13 @@ export default class Files extends View {
 
   // Shows a file in the tab's editor: a pane of the `file-editor` mod, split in beside the
   // focused pane when the tab has none yet. The editor takes the file from shared state.
-  open(path) {
+  open(path, temporary = false) {
     const f = focused(), tab = f?.tab;
     if (!tab || !this.root) return;
     const here = panes().filter(p => p.tab === tab), editor = here.find(p => p.mod === EDITOR);
     const beside = here.find(p => p.pane === f.pane) ?? here[0];
     if (!editor && !beside) return;
-    setShared(`${EDITOR}.open`, { tab, path: `${this.root}/${path}`, on: this.on ?? null, at: Date.now() });
+    setShared(`${EDITOR}.open`, { tab, path: `${this.root}/${path}`, on: this.on ?? null, temporary, at: Date.now() });
     if (editor) run("pane.focus", { pane: editor.pane });
     else run("pane.split", { pane: beside.pane, direction: "right", mod: EDITOR, props: { tab } });
   }
@@ -712,7 +715,7 @@ export default class Files extends View {
         .on_mouse_move((e, cx) => { if (this.drag) { this.stir(e, cx); this.aim(into, cx); } })
         // The drop is on this row, wherever the last move was seen. A drop from Finder never
         // gets here: on_drop runs first, and stops the release.
-        .on_mouse_up("left", (_e, cx) => { this.aim(into, cx); this.release(cx, d => { if (d.path === path) entry.dir ? this.toggle(path, cx) : this.open(path); }); })
+        .on_mouse_up("left", (e, cx) => { this.aim(into, cx); this.release(cx, path, e.click_count); })
         .on_mouse_down("right", () => this.menu({ path, dir: entry.dir }))
         .on_drop((e, cx) => this.dropped(e.paths, into, cx))
         .child(entry.dir ? svg(`mods/file-explorer/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())

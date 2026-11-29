@@ -1,6 +1,6 @@
 # File Explorer
 
-Browse and manage project files in the Files panel. The tree shows file-type icons and Git change indicators. Click a file to open it in the [file editor](file-editor.md).
+Browse and manage project files in the Files panel. The tree shows file-type icons and Git change indicators. Single-click a file to preview it in the editor. Double-click the file or press Enter to keep it open. [File Editor](file-editor.md)
 
 ![The Files panel with file type icons, a nested checkout's Git badge, change marks and a right-click menu](images/file-actions.webp)
 

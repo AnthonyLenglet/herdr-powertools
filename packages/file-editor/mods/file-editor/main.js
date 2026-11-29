@@ -5,7 +5,7 @@
 // One editor a tab. The Files panel (`file-explorer`) and the Search panel (`project-search`)
 // split it in with props { tab } and ask for a file through shared state; the editor that
 // belongs to that tab takes the request:
-//   file-editor.open   { tab, path, on, at, select? }   path is absolute; on: the machine, null
+//   file-editor.open   { tab, path, on, at, select?, temporary? }   path is absolute; on: the machine, null
 //                      for here; select: { line (from 1), start, end (in that line) }, what a
 //                      search found there, to show selected
 //   file-editor.moved  { from, to, on, at }     a file or a folder was renamed or moved
@@ -194,7 +194,7 @@ export default class FileEditor extends View {
         open: this.docs.map(d => {
           const cell = this.csvReplacement(d);
           const draft = cell ? d.text.slice(0, cell.range.start) + cell.insert + d.text.slice(cell.range.end) : d.text;
-          return { path: d.path, on: d.on, preview: d.preview, wrap: d.wrap, pinned: d.pinned,
+          return { path: d.path, on: d.on, preview: d.preview, wrap: d.wrap, pinned: d.pinned, temporary: d.temporary,
             ...(d.csvWidths ? { csvWidths: d.csvWidths } : {}),
             ...(d.dirty || Boolean(cell) ? { draft, base: d.base } : {}) };
         }),
@@ -232,7 +232,11 @@ export default class FileEditor extends View {
     const reveal = d => { if (show && o.select) cx.timer.after(REFOCUS_SOON, cx => { if (this.active === d.id) this.reveal(d, o.select, cx); }); };
     if (show && (this.doc()?.id !== id || o.select)) this.finishCsv(this.doc(), cx);
     if (d) {
-      if (show) { this.active = id; this.found(); this.focus(); this.look(d, cx); this.head(d, cx); reveal(d); }
+      if (show) {
+        if (!o.temporary) d.temporary = false;
+        this.show(d, cx);
+        reveal(d);
+      }
       return;
     }
     const draft = typeof o.draft === "string" ? o.draft : null;
@@ -247,6 +251,7 @@ export default class FileEditor extends View {
       csvWidths: o.csvWidths && typeof o.csvWidths === "object" ? o.csvWidths : null,
       wrap: o.wrap !== false, // long lines wrapped (the default), or scrolled sideways
       pinned: Boolean(o.pinned),
+      temporary: o.temporary === true && !o.pinned && draft === null,
       place: null, picked: "", // the preview's last selection: its range in the text, and what it says
       notice: null, // "changed": on disk under unsaved text (`disk` has it); "gone": deleted on disk
       disk: null, saving: false, looking: false,
@@ -256,12 +261,21 @@ export default class FileEditor extends View {
     };
     d.markdown = d.kind === "markdown";
     d.preview = Boolean(d.kind && !previews.binary(d.kind) && d.preview);
-    this.docs.push(d);
+    const previous = d.temporary && this.docs.find(file => file.temporary);
+    // A native text change can already be visible before its change callback runs.
+    if (previous?.state && !previous.readonly) this.changed(previous, cx);
+    if (previous?.temporary && !previous.dirty && !previous.saving) {
+      this.docs.splice(this.docs.indexOf(previous), 1, d);
+      if (this.closing?.back === previous) this.closing.back = d;
+      this.releaseDoc(previous);
+    } else {
+      this.docs.push(d);
+    }
     this.labels = null;
     if (show || !this.active) { this.active = id; this.found(); }
+    if (show) this.store();
     if (previews.binary(d.kind)) {
       if (show || this.active === id) this.refreshPreview(d, cx);
-      if (show) this.store();
       return;
     }
     this.measure(d, cx);
@@ -307,7 +321,6 @@ export default class FileEditor extends View {
         d.error = "This file can't be shown (too large, or unreadable)";
         console.log(`${MOD}: ${d.path}: ${e}`);
       } finally {
-        if (show) this.store();
         cx.notify();
       }
     });
@@ -323,11 +336,13 @@ export default class FileEditor extends View {
 
   // The text changed, by typing or by a command.
   changed(d, cx) {
+    if (!this.docs.includes(d)) return;
     const text = d.state.value();
     if (text === d.text) return;
     d.prev = d.text;
     d.text = text;
     const dirty = !d.readonly && text !== d.base;
+    if (dirty) d.temporary = false;
     const searching = this.find.open && d.id === this.active;
     if (searching) this.search(false);
     if (dirty !== d.dirty || searching) { d.dirty = dirty; cx.notify(); }
@@ -376,7 +391,7 @@ export default class FileEditor extends View {
         const text = await readTextFile(path, { on: d.on });
         if (!this.docs.includes(d) || d.path !== path || d.saving || d.csvEdit) return;
         if (text === null) {
-          if (d.base !== null && !d.readonly) { d.base = null; d.dirty = true; d.notice = "gone"; this.store(); cx.notify(); }
+          if (d.base !== null && !d.readonly) { d.base = null; d.dirty = true; d.temporary = false; d.notice = "gone"; this.store(); cx.notify(); }
           return;
         }
         if (text === d.base || text.includes("\0") || text.length > MOST) return;
@@ -522,6 +537,7 @@ export default class FileEditor extends View {
     state.on("change", (_e, cx) => {
       if (d.csvEdit !== editing) return;
       const changed = state.value() !== editing.initial;
+      if (changed) d.temporary = false;
       if (changed !== editing.changed) { editing.changed = changed; cx.notify(); }
       this.stash(cx);
     });
@@ -745,11 +761,7 @@ export default class FileEditor extends View {
     this.docs = this.docs.filter(d => !drop.has(d));
     this.labels = null;
     closing.files = closing.files.filter(d => !drop.has(d));
-    for (const d of drop) {
-      d.state?.release();
-      d.csvScroll?.release();
-      previews.discard(d.media?.dir);
-    }
+    for (const d of drop) this.releaseDoc(d);
     if (closing.files.length) this.active = closing.files[0].id;
     else this.closing = null;
     if (this.doc() !== active) {
@@ -758,6 +770,12 @@ export default class FileEditor extends View {
       if (next) next.needsLook = true;
     }
     this.store();
+  }
+
+  releaseDoc(d) {
+    d.state?.release();
+    d.csvScroll?.release();
+    previews.discard(d.media?.dir);
   }
 
   cancelClose() {
@@ -776,6 +794,7 @@ export default class FileEditor extends View {
   tabAction(action, d, cx) {
     if (!d) return;
     if (action === "toggle-pin") {
+      d.temporary = false;
       d.pinned = !d.pinned;
       this.docs.splice(this.docs.indexOf(d), 1);
       const at = this.docs.findIndex(o => !o.pinned);
@@ -1017,7 +1036,7 @@ export default class FileEditor extends View {
       cx.spawn(async cx => {
         await null;
         if (shared(OPEN)?.at === o.at) setShared(OPEN, null);
-        if (Date.now() - o.at < FRESH) this.load({ path: o.path, on: o.on ?? null, select: o.select ?? null }, cx);
+        if (Date.now() - o.at < FRESH) this.load({ path: o.path, on: o.on ?? null, select: o.select ?? null, temporary: o.temporary === true }, cx);
         cx.notify();
       });
     }
@@ -1160,10 +1179,11 @@ export default class FileEditor extends View {
             .when(on, el => el.bg(t.selected))
             .when(!on, el => el.hover(s => s.bg(t.hover)))
             .tooltip(`${o.pinned ? "Pinned · " : ""}${o.on ? `${o.on}: ${o.path}` : o.path}`)
-            .on_click((_e, cx) => { this.show(o, cx); cx.notify(); })
+            .on_click((e, cx) => { if (e.click_count === 2) o.temporary = false; this.show(o, cx); cx.notify(); })
             .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.openTabMenu(o); })
             .when(o.pinned, el => el.child(svg("mods/workspace-chrome/pin.svg").size(12).flex_none().text_color(t.accent)))
-            .child(div().min_w(0).truncate().child(labels.get(o.id) ?? o.name))
+            // Herdr bundles Geist Mono's italic face. Its default UI font only has an upright face.
+            .child(div().min_w(0).truncate().when(o.temporary, el => el.font_family("Geist Mono").italic()).child(labels.get(o.id) ?? o.name))
             .child(h_flex().id(`fe-shut-${o.n}`).size(18).flex_none().items_center().justify_center().rounded(5)
               .text_size(dirty ? 9 : 13).text_color(dirty ? t.foreground : t.dim)
               .hover(s => s.bg(t.raised).text_color(t.foreground))

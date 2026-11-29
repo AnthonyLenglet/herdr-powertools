@@ -12,6 +12,8 @@ Use a split pane with tabs across the top, a dot beside unsaved files, a find ba
 
 Cmd+S saves. Cmd+F finds, Cmd+Alt+F replaces, and Cmd+Shift+V or Ctrl+Shift+V toggles source and preview for Markdown, CSV, SVG and HTML. Cmd-click a web URL in source or CSV (Ctrl-click on Linux or Windows), or click a link in Markdown preview. HTML and SVG snapshots surface clickable source links in a separate bar. Fit an image's first frame to the pane and show Retry if decoding or staging fails. Show PDF with page navigation, CSV as a paged table, SVG in full color and HTML as a static snapshot with a separate browser button. Drag a CSV column edge to resize and double-click a cell to edit. Applying a cell updates only that field in the draft. Support multiple cursors, per-file wrap, indentation inferred from the file, and line and Markdown commands from the package keys. Preserve unsaved drafts when a pane closes. If the file changes outside the editor, refresh clean text and ask how to reconcile dirty text.
 
+A single click in Files reuses one temporary tab per pane, with its filename in italics. Double-clicking the file or its tab, editing it, or pinning it keeps that tab open.
+
 Ctrl+W closes just the active file tab when the editor has focus. Give each file tab a right-click menu with Close, Pin or Unpin, Close Others, Close to the Right, and Close All. Keep pinned tabs at the left with a pin icon and preserve their state across reopen. Bulk closes skip pins, close clean files first, and offer Save, Discard or Cancel for each remaining unsaved file. Close Others and Close to the Right use the clicked tab.
 
 ## Built from
