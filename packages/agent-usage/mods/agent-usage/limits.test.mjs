@@ -61,7 +61,7 @@ test('Codex in the widget: a lower reading is held, and believed ten minutes on'
 test('Claude and Codex each get the forecast for their own weekly ruler', () => {
   for (const name of ['Claude', 'Codex']) {
     const forecast = (pct, burst) => L.verdict(name, L.limitBlock(pct, resets, WEEK_MS, now), burst, now);
-    assert.match(forecast(20).one, new RegExp('^' + name + ' is on pace for '));
+    assert.match(forecast(20).one, new RegExp('^' + name + ' is heading for '));
     assert.match(forecast(20).two, /Up to [\d.]+% would last/);
     assert.match(forecast(45).two, /^Using [\d.]+% a day\. [\d.]+% would last\./);
     assert.deepEqual(forecast(100), { one: name + "'s week is dry.", two: 'Resets Sunday 06:00, in 3d 19h.' });
@@ -76,6 +76,23 @@ test('Claude and Codex each get the forecast for their own weekly ruler', () => 
     assert.equal(forecast(70, burst).one, forecast(70).one);
     assert.match(forecast(70, burst).two, /Last hour 9%\/h, dry by 14:20/);
   }
+});
+
+test('the week\'s first usable day: what was used counts as a whole day, and the second line says so', () => {
+  const sunday = new Date(2026, 10, 22, 13, 0).getTime(); // five usable hours into the week
+  const b = L.limitBlock(8, resets, WEEK_MS, sunday);
+  assert.ok(L.firstDay(resets, sunday));
+  assert.ok(b.diff > 0); // over the ruler's even line,
+  assert.equal(Math.round(b.pace.projected), 56); // yet 8% × 7: far from dry
+  assert.deepEqual(L.verdict('Claude', b, null, sunday), {
+    one: 'Claude is heading for 56%.',
+    two: "8% so far, counted as a whole day's use. Up to 13% would last.",
+  });
+  assert.equal(L.short(b, sunday), 'heading for 56%');
+  // A usable day on, the week's real average.
+  const monday = new Date(2026, 10, 23, 13, 0).getTime();
+  assert.ok(!L.firstDay(resets, monday));
+  assert.match(L.verdict('Claude', L.limitBlock(8, resets, WEEK_MS, monday), null, monday).two, /^Using [\d.]+% a day\./);
 });
 
 test('a block: the even point, the words, the short words', () => {
@@ -130,9 +147,9 @@ test('the shared widget note previews either agent and restores its default on e
   const reversed = L.widgetRows(week(20), { week: week(100) }, now);
   assert.equal(L.widgetForecast(reversed, null), reversed[1]);
   const calm = L.widgetRows(week(20), { week: week(5) }, now);
-  assert.equal(L.widgetForecast(calm, null).words, 'both on pace');
+  assert.equal(L.widgetForecast(calm, null).words, 'both will last');
   assert.equal(L.widgetForecast(calm, 'codex'), calm[1]);
-  assert.equal(L.widgetForecast(calm, null).words, 'both on pace');
+  assert.equal(L.widgetForecast(calm, null).words, 'both will last');
   const single = L.widgetRows(null, { week: week(100) }, now);
   assert.equal(L.widgetForecast(single, 'claude'), single[0]);
 });

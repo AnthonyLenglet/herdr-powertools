@@ -1058,7 +1058,8 @@ export default class Usage extends View {
     if (p.projection) box.child(full(p.projection, tone));
     if (p.burst) box.child(full(p.burst, fade(tone, 0.5)));
     box.child(full(p.top, t.foreground));
-    // The lines' names at their right ends. "at this pace" sits above the projection's end.
+    // The lines' names at their right ends. "heading for" sits above the projection's end ("pace"
+    // is the even line's word only: see verdict() in limits.js).
     const rects = [];
     if (w.projection && w.projection.length > 1) {
       const [te, ve] = w.projection[w.projection.length - 1];
@@ -1071,7 +1072,7 @@ export default class Usage extends View {
         box.child(div().absolute().left(ex + 6).top(y1 - 22).px(4).py(1).rounded(2).bg(t.popover).text_size(LABEL).text_color(tone).whitespace_nowrap().child(words));
         rects.push([ex + 6, y1 - 22, ex + 6 + textW(words, LABEL) + 8, y1 - 4]);
       } else {
-        const words = `at this pace: ${Math.round(w.pace.projected)}%`;
+        const words = `heading for ${Math.round(w.pace.projected)}%`;
         box.child(div().absolute().right(size.width - ex + 2).top(ey - 18).text_size(LABEL).text_color(tone).whitespace_nowrap().child(words));
         rects.push([ex - 2 - textW(words, LABEL), ey - 18, ex - 2, ey - 2]);
       }

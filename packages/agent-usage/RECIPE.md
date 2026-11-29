@@ -12,7 +12,7 @@ Put a 62 px widget above Spaces. In the dialog, lead with a forecast for each ag
 
 On either weekly chart, add a second dashed line when recent limit readings project that usage will reach 100% within eight hours and before the reset.
 
-Hover either widget row to show its forecast in the shared bottom line. On pointer exit, restore the most urgent forecast or the joint on-pace summary. Keep the working-agent count and refresh button at the right end of that line. In the collapsed sidebar, show both agents’ icons and percentages with their forecasts on hover. Click the widget's readings or press Cmd+Shift+U to open the dialog. Click the widget's refresh icon to check both agents immediately. Keys 1 through 4 select the last day, week, month or all history. Click a project to filter, press R to refresh and H to disguise names. Escape clears the filter before closing. Refresh the open dialog every five minutes while Herdr is active, or every two minutes while an agent works. Apply each completed collection to the widget immediately.
+Hover either widget row to show its forecast in the shared bottom line. On pointer exit, restore the most urgent forecast or the joint “both will last” summary. Keep the working-agent count and refresh button at the right end of that line. In the collapsed sidebar, show both agents’ icons and percentages with their forecasts on hover. Click the widget's readings or press Cmd+Shift+U to open the dialog. Click the widget's refresh icon to check both agents immediately. Keys 1 through 4 select the last day, week, month or all history. Click a project to filter, press R to refresh and H to disguise names. Escape clears the filter before closing. Refresh the open dialog every five minutes while Herdr is active, or every two minutes while an agent works. Apply each completed collection to the widget immediately.
 
 ## Built from
 
@@ -20,7 +20,7 @@ Install `mods/agent-usage/` and merge the package keys. Put `{"mod":"agent-usage
 
 ## Watch out
 
-The small widget reads limit figures directly. Keep the full collector out of its refresh loop. Keep readings monotonic within one reset window. Claude's limit needs a compatible statusline cache. Its token history works independently. Mark estimated Codex costs with ≈ and leave unknown prices unpriced.
+The small widget reads limit figures directly. Keep the full collector out of its refresh loop. Keep readings monotonic within one reset window. Claude's limit needs a compatible statusline cache. Its token history works independently. Mark estimated Codex costs with ≈ and leave unknown prices unpriced. Keep the word "pace" for the even line and say the projection as "heading for N%": the projection counts at least one usable day as elapsed, so on a week's first day it can sit far under 100% while usage is past the even line, and the forecast's second line says so.
 
 ## Done when
 

@@ -355,7 +355,7 @@ const C_PEAKS = [84, 100, 71, 38, 79, 88, 66, 73, 100, 62, 70]; // k = 1, 2, ...
 const claudeWeeks = { [String(C_RESETS)]: cTrail };
 C_PEAKS.forEach((peak, i) => { const r = C_RESETS - (i + 1) * WEEK; claudeWeeks[String(r)] = syntheticTrail(r, peak, 'claude'); });
 
-// Codex is on pace for about 58% over the week, with a 12-point spike in its last hour.
+// Codex is heading for about 58% over the week, with a 12-point spike in its last hour.
 const X_START = Math.round((NOW - 3.9 * DAY) / MIN) * MIN + 17_000;
 const X_RESETS = X_START + WEEK;
 const X_PCT = clamp(Math.round(58 * paceFraction(X_START, X_RESETS)), 25, 45);

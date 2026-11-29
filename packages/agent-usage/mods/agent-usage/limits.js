@@ -185,6 +185,10 @@ export function perDay(pct, resets, now) {
   const elapsed = Math.min(usableMsBetween(start, resets), Math.max(usableMsBetween(start, now), USABLE_DAY_MS));
   return elapsed > 0 ? pct * USABLE_DAY_MS / elapsed : 0;
 }
+// True while that floor holds: less than one usable day of the week has gone by.
+export function firstDay(resets, now) {
+  return usableMsBetween(resets - WEEK_MS, now) < USABLE_DAY_MS;
+}
 
 // How bad a block is, as [rank, projection]: dry 3, runs dry before its reset 2, tight 1, ok 0.
 export function danger(b) {
@@ -199,7 +203,10 @@ export function byDanger(list, get = (x) => x.block ?? x) {
   return list.map((x, i) => [x, danger(get(x)), i]).sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1] || a[2] - b[2]).map(([x]) => x);
 }
 
-// One weekly ruler's forecast, using the same recent pace as its chart.
+// One weekly ruler's forecast, using the same recent pace as its chart. "Pace" is the ruler's even
+// line only ("3 points over pace"): the projection is said as "heading for", because in the week's
+// first usable day perDay() counts what was used as a whole day, and the projection can be far under
+// 100% while the ruler is over its even line. The second line then says so.
 export function verdict(name, b, burst, now) {
   if (b.pace.state === "out") {
     return { one: `${name}'s week is dry.`, two: `Resets ${dayWord(b.resets, now)} ${clock(b.resets)}, in ${dur(b.resets - now)}.` };
@@ -210,25 +217,26 @@ export function verdict(name, b, burst, now) {
     const time = shortWhen(burst.runsOutAt, now).replace(/^today /, "");
     detail = `Last hour ${formatRate(burst.perHour)}%/h, dry by ${time} at that rate.`;
   } else {
-    detail = `Using ${formatRate(perDay(b.pct, b.resets, now))}% a day.`;
+    const rate = formatRate(perDay(b.pct, b.resets, now));
+    detail = firstDay(b.resets, now) ? `${rate}% so far, counted as a whole day's use.` : `Using ${rate}% a day.`;
     if (p.budgetPerDay != null) detail += ` ${b.level === "ok" ? "Up to " : ""}${formatBudget(p.budgetPerDay)}% would last.`;
   }
   if (p.runsOutAt) {
     const r = dryAt(p.runsOutAt);
     return { one: `${name} runs ${short(b, now)}.`, two: `${dur(b.resets - r)} before reset. ${detail}` };
   }
-  return { one: `${name} is on pace for ${Math.round(p.projected)}%.`, two: detail };
+  return { one: `${name} is heading for ${Math.round(p.projected)}%.`, two: detail };
 }
 
-// The sidebar widget's words: "dry Fri ~11:30", "tight: on pace for 97%", "on pace for 86%",
+// The sidebar widget's words: "dry Fri ~11:30", "tight: heading for 97%", "heading for 86%",
 // "dry until Sun 06:00".
 export function short(b, now) {
   if (!b) return "No reading yet";
   const p = b.pace;
   if (p?.state === "out") return `dry until ${shortWhen(b.resets, now)}`;
   if (p?.runsOutAt) { const w = shortWhen(dryAt(p.runsOutAt), now).split(" "); return `dry ${w[0]} ~${w[1]}`; }
-  if (b.level === "tight") return `tight: on pace for ${Math.round(p.projected)}%`;
-  return `on pace for ${Math.round(p?.projected ?? b.pct)}%`;
+  if (b.level === "tight") return `tight: heading for ${Math.round(p.projected)}%`;
+  return `heading for ${Math.round(p?.projected ?? b.pct)}%`;
 }
 
 // One forecast per agent in sidebar order. Each speaks for that agent's most urgent window.
@@ -264,7 +272,7 @@ export function widgetForecast(rows, hoveredAgent) {
   const hovered = rows.find((r) => r.agent === hoveredAgent);
   if (hovered) return hovered;
   if (rows.length === 2 && rows.every((r) => !r.old && r.level === "ok" && !r.rate)) {
-    return { agent: null, level: "ok", words: "both on pace" };
+    return { agent: null, level: "ok", words: "both will last" };
   }
   return rows.find((r) => r.primary);
 }
