@@ -884,3 +884,34 @@ test('Codex weeks: earlier windows kept in limits.json and printed, newest first
   fs.rmSync(path.join(h.home, '.codex', 'sessions', '2026', '11', '15', 'r-old.jsonl'));
   assert.deepEqual(run(h.home, ['--state', state]).limits.codex.weeks, [{ resets: old * 1000, peak: 71 }]);
 });
+
+test('Codex weeks: a temporary later reset does not hide the week that actually ran dry', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-weeks-'));
+  const sessions = path.join(home, '.codex', 'sessions', '2026', '11', '19');
+  const early = Date.parse('2026-11-24T12:00:00Z');
+  const old = Date.parse('2026-11-29T12:00:00Z');
+  const temporary = Date.parse('2026-12-03T12:00:00Z');
+  const current = Date.parse('2026-12-05T12:00:00Z');
+  const reading = (day, pct, resets) => tokenCount(`2026-11-${day}T12:00:00Z`, null, null, RL(pct, {
+    primary: { used_percent: pct, window_minutes: 10080, resets_at: resets / 1000 },
+  }));
+  const oldFile = path.join(sessions, 'r-earlier.jsonl');
+  put(oldFile, jl(
+    reading(19, 40, early), reading(21, 72, early),
+    reading(22, 20, old),
+    reading(26, 1, temporary),
+    reading(27, 100, old),
+  ));
+  put(path.join(sessions, 'r-current.jsonl'), jl(reading(28, 8, current), reading(30, 12, current)));
+  const now = Date.parse('2026-11-30T14:00:00Z');
+  const read = (flags = []) => run(home, ['--now', String(now), ...flags]);
+  const expected = [{ resets: old, peak: 100 }, { resets: early, peak: 72 }];
+  for (const flags of [['--no-state'], []]) {
+    const doc = read(flags);
+    assert.deepEqual(doc.limits.codex.weeks, expected);
+    assert.equal(doc.limits.codex.week.pct, 12);
+    assert.deepEqual(weekView(prepare([{ machine: null, doc }], now), now, 'codex').earlier, [...expected].reverse());
+  }
+  fs.unlinkSync(oldFile);
+  assert.deepEqual(read().limits.codex.weeks, expected);
+});

@@ -24,7 +24,7 @@ Tokens are the unit everywhere: input, output, cache write and cache read togeth
 
 ## The year
 
-A calendar of the last twelve months, the busiest day, the active days and the longest streak, and how the earlier weeks ended for each agent: green, amber from 85%, red at 100%.
+A calendar of the last twelve months, the busiest day, the active days and the longest streak, and the highest recorded usage in each earlier week. The bars are green, amber from 85%, and red at 100%. If Codex briefly reports a later reset date and then returns to the original window, that temporary window is left out.
 
 ## The sidebar widget
 

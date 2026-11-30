@@ -864,6 +864,20 @@ function earlierWeeks(weeks, current) {
   }));
 }
 
+// A later reset can appear briefly while the earlier-reset window is still in use.
+// Keep it in the cache in case it resumes. Leave it out of history when its entire
+// trail falls between readings of the earlier-reset window.
+function earlierCodexWeeks(weeks, current) {
+  const spans = Object.keys(weeks).flatMap((key) => {
+    const trail = pairs(weeks[key]);
+    return trail.length ? [{ key, resets: Number(key), first: trail[0][0], last: trail.at(-1)[0] }] : [];
+  });
+  const prior = Object.fromEntries(spans
+    .filter((w) => !spans.some((other) => other.resets < w.resets && other.first < w.first && other.last > w.last))
+    .map(({ key }) => [key, weeks[key]]));
+  return earlierWeeks(prior, current);
+}
+
 function finish(col, sources, home, now) {
   const today = localParts(now).d;
   const hourlyFrom = dayShift(today, -(HOURLY_DAYS - 1));
@@ -1437,7 +1451,7 @@ function history(stateDir, res, limits, codex, now) {
     while (xkeys.length > TRAIL_WEEKS) { delete xweeks[xkeys.shift()]; lchanged = true; }
     if (codex) {
       if (codex.week && xnow) Object.assign(codex.week, xnow);
-      codex.weeks = earlierWeeks(xweeks, xkey);
+      codex.weeks = earlierCodexWeeks(xweeks, xkey);
     }
     let key = null;
     if (limits) {
@@ -1530,7 +1544,7 @@ async function main(argv) {
   const res = finish(col, sources, home, now);
   const limits = claudeLimits(home);
   const codex = res.codexLimits;
-  if (codex) codex.weeks = earlierWeeks(Object.fromEntries(res.codexWindows.slice(-TRAIL_WEEKS).map((w) => [String(w.resets), w.trail])), codex.week ? String(res.codexWindows.find((w) => w.current).resets) : null);
+  if (codex) codex.weeks = earlierCodexWeeks(Object.fromEntries(res.codexWindows.slice(-TRAIL_WEEKS).map((w) => [String(w.resets), w.trail])), codex.week ? String(res.codexWindows.find((w) => w.current).resets) : null);
   let rows = res.rows;
   let sessions = res.sessions;
   if (stateDir) {
