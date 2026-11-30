@@ -195,7 +195,7 @@ git clone https://github.com/manastalukdar/herdr-pkg.git ../herdr-pkg
 python3 ../herdr-pkg/scripts/install.py --no-adopt
 ```
 
-From this repository's checkout, install every mod package, then install and select the layout.
+From this repository's checkout, install every mod package, then install and select the layout. A package folder without a `RECIPE.md` is the owner's own and is skipped.
 
 ```sh
 (
@@ -211,6 +211,7 @@ From this repository's checkout, install every mod package, then install and sel
       end'
   }
   for directory in packages/*/mods; do
+    [ -f "${directory%/mods}/RECIPE.md" ] || continue
     install_package "$repo/${directory%/mods}"
   done
   install_package "$repo"

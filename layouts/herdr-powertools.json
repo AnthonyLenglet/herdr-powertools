@@ -233,6 +233,20 @@
               "size": {
                 "px": 34
               }
+            },
+            {
+              "id": "box-status",
+              "type": "block",
+              "content": {
+                "mod": "box-dashboard",
+                "props": {
+                  "part": "lamp",
+                  "statusBlock": "box-status"
+                }
+              },
+              "size": {
+                "px": 0
+              }
             }
           ]
         },
