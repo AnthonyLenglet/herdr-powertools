@@ -2,9 +2,9 @@
 // editor, a pane beside the terminals (the `file-editor` mod). The file that editor shows is
 // highlighted, or the closed folder it is in.
 // Each entry has its file type's icon; what its repository ignores is faded, and a folder with
-// changes inside has a dot. Right-click an entry to open it in an editor, rename it, duplicate it, move
-// it to the Trash or make a new file or folder by it (menu.js); right-click the header or the
-// room under the list for the project and the folder shown.
+// changes inside has a dot. Right-click an entry for its diff or external apps, to rename it,
+// duplicate it, move it to the Trash or make a new file or folder by it (menu.js). Right-click
+// the header or the room under the list for the project and the folder shown.
 // Drag an entry onto a folder, or under the list for the top folder, to move it, or onto a
 // terminal to paste its path there: its name follows the pointer (Herdr's own file drag).
 // Files dropped from Finder, pasted from the clipboard or picked (the menu's "Add Files…") are
@@ -202,20 +202,20 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
   return null;
 }
 
-function gitMarks(status, root) {
+function gitMarks(status, root, checkout = root) {
   const marks = {}, changed = {}, ignored = new Set();
   let marked = 0, rootMark;
   if (status?.code === 0) for (const entry of status.stdout.split("\0").filter(Boolean)) {
-    const xy = entry.slice(0, 2), path = `${root}/${entry.slice(3)}`;
+    const xy = entry.slice(0, 2), relative = entry.slice(3), path = `${root}/${relative}`;
     if (xy === "!!") { if (ignored.size < TOTAL) ignored.add(path.replace(/\/$/, "")); }
     else if (marked++ < TOTAL) {
       const mark = xy === "??" || xy.includes("A") ? "A" : xy.includes("U") ? "U" : xy.includes("D") ? "D" : "M";
-      marks[path] = mark;
+      marks[path] = { mark, path: relative, group: xy[1] === " " ? "staged" : "unstaged" };
       rootMark = mix(rootMark, mark);
       for (let dir = ops.parent(path); dir.length > root.length; dir = ops.parent(dir)) changed[dir] = mix(changed[dir], mark);
     }
   }
-  return { marks, changed, ignored, rootMark };
+  return { checkout, marks, changed, ignored, rootMark };
 }
 
 const EMPTY_GIT = gitMarks(null);
@@ -394,7 +394,7 @@ export default class Files extends View {
           if (dirtyAtListing > started) deferredWatchAt = Math.min(deferredWatchAt, scan.watchAt);
           // The scan reused began before what had to be seen: one more, at the next tick.
           if (request.urgent && request.after > started) context.catchUp = true;
-          if (path) nestedGit.set(path, gitMarks(status, `${cwd}/${path}`));
+          if (path) nestedGit.set(path, gitMarks(status, `${cwd}/${path}`, repo));
           else git = gitMarks(status, root);
         }
         // Retry a watch that reused an older scan when that repository's cooldown ends.
@@ -414,13 +414,13 @@ export default class Files extends View {
     });
   }
 
-  // The menu is this mod again, as a popup (menu.js). `entry`: { path, dir }, or nothing for the project alone.
+  // The menu is this mod again, as a popup (menu.js). No entry means the project alone.
   menu(entry) {
     if (!this.root) return;
     const project = this.top ?? this.root;
     const m = {
       root: this.root, on: this.on, path: entry?.path ?? null, dir: Boolean(entry?.dir),
-      project, repo: this.top,
+      project, repo: this.top, tab: focused()?.tab ?? null, diff: entry?.diff ?? null,
     };
     // A popup is as tall as its items; height is only the most.
     if (any(m)) openOverlay({ mod: MOD, kind: "popup", width: 236, height: 620, props: { menu: m } });
@@ -615,14 +615,7 @@ export default class Files extends View {
   // Shows a file in the tab's editor: a pane of the `file-editor` mod, split in beside the
   // focused pane when the tab has none yet. The editor takes the file from shared state.
   open(path, temporary = false) {
-    const f = focused(), tab = f?.tab;
-    if (!tab || !this.root) return;
-    const here = panes().filter(p => p.tab === tab), editor = here.find(p => p.mod === EDITOR);
-    const beside = here.find(p => p.pane === f.pane) ?? here[0];
-    if (!editor && !beside) return;
-    setShared(`${EDITOR}.open`, { tab, path: `${this.root}/${path}`, on: this.on ?? null, temporary, at: Date.now() });
-    if (editor) run("pane.focus", { pane: editor.pane });
-    else run("pane.split", { pane: beside.pane, direction: "right", mod: EDITOR, props: { tab } });
+    if (this.root) ops.openPane(EDITOR, focused()?.tab, { path: `${this.root}/${path}`, on: this.on ?? null, temporary });
   }
 
   // The row that stands for the file the tab's editor shows (its `file-editor.shown`): the
@@ -693,8 +686,9 @@ export default class Files extends View {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path);
       const absolute = `${this.root}/${path}`;
       const git = s.git, nested = entry.repo && open ? this.nestedGit.get(path) : null;
+      const change = git.marks[absolute];
       // A folder's own mark (a submodule) counts as a change inside it.
-      let mark = entry.dir ? git.changed[absolute] ?? git.marks[absolute] : git.marks[absolute];
+      let mark = (entry.dir ? git.changed[absolute] : null) ?? change?.mark;
       if (nested?.rootMark) mark = mix(mark, nested.rootMark);
       const ignored = s.ignored || git.ignored.has(absolute);
       const icon = entry.dir ? folderIcon(entry.name, s.parent, open, s.dark) : fileIcon(entry.name, s.parent, s.dark);
@@ -716,7 +710,10 @@ export default class Files extends View {
         // The drop is on this row, wherever the last move was seen. A drop from Finder never
         // gets here: on_drop runs first, and stops the release.
         .on_mouse_up("left", (e, cx) => { this.aim(into, cx); this.release(cx, path, e.click_count); })
-        .on_mouse_down("right", () => this.menu({ path, dir: entry.dir }))
+        .on_mouse_down("right", () => {
+          const diff = !entry.dir && change ? { root: git.checkout, path: change.path, group: change.group } : null;
+          this.menu({ path, dir: entry.dir, diff });
+        })
         .on_drop((e, cx) => this.dropped(e.paths, into, cx))
         .child(entry.dir ? svg(`mods/file-explorer/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(image(icon).size(16).flex_none().when(ignored, el => el.opacity(0.45)))

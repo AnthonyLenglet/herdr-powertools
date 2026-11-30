@@ -1,15 +1,17 @@
 // The panel's right-click menu, opened as a popup with props { menu: { root, on, path, dir,
-// project, repo } }. `path` (under root) is the file or folder clicked, null for the header or
+// project, repo, tab, diff } }. `path` (under root) is the file or folder clicked, null for the header or
 // the room under the list. `project` is the repo's top folder, else the panel's own; `repo` only the former.
+// `diff` names a changed file by its own checkout root and Git-relative path.
 // ↑/↓ move, Enter runs, Esc closes. Drawn like Herdr's own menu.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, openOverlay, theme, setShared, run } from "herdr";
+import { appHome, props, closeOverlay, openOverlay, readTextFile, theme, setShared, run } from "herdr";
 import * as ops from "./ops.js";
 import * as external from "./external-apps.js";
 
 const MOD = "file-explorer";
+const DIFF = "git-diff";
 // The Search panel: what it reads in shared state, and the command that shows it (its header).
 const SEARCH = "project-search";
 const ROW = 31;
@@ -18,11 +20,11 @@ const ICON = {
   open: `mods/${MOD}/open.svg`, trash: `mods/${MOD}/trash.svg`, copy: `mods/${MOD}/copy.svg`, paste: `mods/${MOD}/clipboard.svg`,
   file: `mods/${MOD}/file-plus.svg`, folder: "mods/workspace-chrome/folder-plus.svg",
   rename: "mods/workspace-chrome/square-pen.svg", duplicate: "mods/workspace-chrome/layers.svg", reveal: "mods/workspace-chrome/folder.svg",
-  find: "mods/workspace-chrome/search.svg", add: "mods/workspace-chrome/files.svg",
+  find: "mods/workspace-chrome/search.svg", add: "mods/workspace-chrome/files.svg", diff: "mods/workspace-chrome/git-compare.svg",
 };
 
 // Rows: { label, icon, act, rule? (a line above) } and { section, rule? } (a heading, not a choice).
-function rows(m, apps) {
+function rows(m, apps, diffInstalled) {
   const out = [];
   const opening = (target) => external.choices(apps, target).map(({ id, label }) => ({
     label, icon: external.isReveal(id) ? "reveal" : "open",
@@ -48,6 +50,10 @@ function rows(m, apps) {
   if (m.path) {
     const name = ops.base(m.path), abs = `${m.root}/${m.path}`;
     const actions = opening({ path: abs, dir: m.dir });
+    if (!m.dir && m.tab && m.diff && diffInstalled) actions.unshift({
+      label: "Open Diff", icon: "diff",
+      act: () => ops.openPane(DIFF, m.tab, { ...m.diff, on: m.on ?? null, source: { kind: "work" } }),
+    });
     out.push({ section: name }, ...actions);
     // In the folder clicked, or next to the file clicked.
     out.push(...create(m.dir ? m.path : ops.parent(m.path), actions.length > 0));
@@ -92,6 +98,11 @@ export default class Menu {
     this.handle = cx.focus_handle();
     this.handle.focus();
     const menu = props()?.menu;
+    if (menu?.tab && menu.diff) cx.spawn(async (cx) => {
+      this.diffInstalled = await readTextFile(`${appHome()}/mods/${DIFF}/mod.json`).then(text => text != null, () => false);
+      this.at = 0;
+      cx.notify();
+    });
     if (menu && !menu.on) cx.spawn(async (cx) => {
       this.apps = await external.load(menu.on);
       this.at = 0;
@@ -102,7 +113,7 @@ export default class Menu {
   render() {
     const t = theme();
     const p = props() ?? {};
-    const list = rows(p.menu ?? {}, this.apps);
+    const list = rows(p.menu ?? {}, this.apps, this.diffInstalled);
     const choices = list.filter((r) => r.act);
     const choose = (r) => {
       closeOverlay(p.overlay);

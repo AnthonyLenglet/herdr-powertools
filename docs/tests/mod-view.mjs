@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 const sourceOf = url => readFileSync(url, "utf8").replace(/^import .*;$/gm, "");
 
 export function functionsFrom(moduleURL, host, names) {
-  const source = sourceOf(moduleURL).replace(/^export /gm, "");
+  const source = sourceOf(moduleURL).replace(/^export (?:default )?/gm, "");
   return runInNewContext(source + "\n({" + names.join(", ") + "})", host, { filename: moduleURL.pathname });
 }
 

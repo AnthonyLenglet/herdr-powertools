@@ -17,7 +17,7 @@
 //   { op: "open",    app, path, on, dir, repo? }  an external-apps.js choice for an absolute path
 // `undo: true` on a request marks the reverse of an earlier one (main.js): it only changes the toast.
 
-import { exec, shared, setShared, window } from "herdr";
+import { exec, focused, panes, run, shared, setShared, window } from "herdr";
 import * as external from "./external-apps.js";
 
 const KEY = "file-explorer.request";
@@ -28,6 +28,17 @@ export const join = (dir, name) => (dir ? `${dir}/${name}` : name);
 export const parent = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 export const base = (path) => path.slice(path.lastIndexOf("/") + 1);
 export const within = (path, dir) => path === dir || path.startsWith(`${dir}/`);
+
+// The editor and diff viewer each keep one pane per tab and read a request from shared state.
+export function openPane(mod, tab, request) {
+  if (!tab) return;
+  const selected = focused()?.pane, here = panes().filter(p => p.tab === tab);
+  const existing = here.find(p => p.mod === mod), beside = here.find(p => p.pane === selected) ?? here[0];
+  if (!beside) return;
+  setShared(`${mod}.open`, { ...request, tab, at: Date.now() });
+  if (existing) run("pane.focus", { pane: existing.pane });
+  else run("pane.split", { pane: beside.pane, direction: "right", mod, props: { tab } });
+}
 
 export function request(r) {
   setShared(KEY, { ...r, at: Date.now() });
