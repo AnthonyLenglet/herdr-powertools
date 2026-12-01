@@ -886,15 +886,14 @@ export default class GitPanel extends View {
     const work = c.sha === WORK;
     const selected = work ? this.sel?.kind === "work" : this.sel?.kind === "commit" && this.sel.sha === c.sha;
     const runState = this.hub?.runs?.[c.sha]?.state;
-    // A virtual list sizes its items from their content: a long subject would widen the row
-    // and push the run dot, the author and the date past the panel's edge. Pin the row to
-    // the viewport so the subject truncates and those marks stay visible.
+    // The virtual list can size rows from their content. Pin them to its viewport so the
+    // subject and ref labels can shrink around the lanes and trailing marks.
     const zoom = Number(settings()?.zoom) || 1;
     const wide = this.scroll?.viewport_size?.().width || (this.size?.width ?? 0) / zoom;
     const el = h_flex().w(wide > 0 ? wide : "auto").max_w_full().min_w(0).overflow_hidden().h(ROW).flex_none().pr(10).gap(6).items_center().when(selected, (e) => e.bg(t.selected))
       .child(this.cell(row, c, t, c.sha === this.status.oid));
-    // At most half the row is names: the subject keeps the rest.
-    if (pills.length) el.child(h_flex().flex_none().max_w("52%").gap(4).items_center().overflow_hidden()
+    // Limit the ref labels to about half the row and let them shrink further on crowded rows.
+    if (pills.length) el.child(h_flex().flex_shrink(1).min_w(0).max_w("52%").gap(4).items_center().overflow_hidden()
       .children(pills.slice(0, 2).map((p) => this.pill(p, t, this.color(t, row.color))))
       .when(pills.length > 2, (e) => e.child(div().flex_none().text_size(10.5).text_color(t.dim).child(`+${pills.length - 2}`))));
     if (work) {
