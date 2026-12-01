@@ -1,11 +1,11 @@
 // A space's containers: the DDEV projects and Docker Compose stacks in its project (its repo's top
 // folder, else where it is), in that folder or under it, and a DDEV project it is inside of.
 //
-// What is running comes from one `ddev list` and one `docker compose ls` per machine (`lists()`),
-// asked by the sidebar every POLL while Herdr is in front. Stacks never started (a DDEV project not
-// registered yet, a compose file never brought up) come from one `find` per project folder
-// (`found()`). `stacksFor()` puts the two together for a folder. Nothing above `lists()`/`found()`
-// touches the app, so the rest runs under `node`.
+// What is running comes from `ddev list`, `docker compose ls` and, when needed, one `docker ps`
+// per machine (`lists()`), asked by the sidebar every STACK_POLL while Herdr is in front. Stacks
+// never started (a DDEV project not registered yet, a compose file never brought up) come from one
+// `find` per project folder (`found()`). `stacksFor()` puts the two together for a folder. Nothing
+// above `lists()`/`found()` touches the app, so the rest runs under `node`.
 //
 // The menu is a short-lived copy of this mod, gone before `ddev start` could answer. So it leaves a
 // request in shared state (as open.js does), and the sidebar takes it and runs it.
@@ -23,6 +23,15 @@ const MANY = 4;
 const LONG = 600000;
 
 const COMPOSE = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
+const COMPOSE_PROJECT = "com.docker.compose.project";
+// Read each label directly: Docker's .Labels joins label values and labels with the same comma.
+const PS_FORMAT = [
+  `"project":{{json (.Label "${COMPOSE_PROJECT}")}}`,
+  '"service":{{json (.Label "com.docker.compose.service")}}',
+  '"dependsOn":{{json (.Label "com.docker.compose.depends_on")}}',
+  '"state":{{json .State}}',
+  '"status":{{json .Status}}',
+].join(",");
 // Folders `find` never enters: they are big, and hold other people's compose files.
 const SKIP = ["node_modules", "vendor", ".git", "uploads", "wp-content", ".venv", "venv", "dist", "build", "target", ".devcontainer", ".next", ".cache"];
 
@@ -94,6 +103,23 @@ export function readCompose(stdout) {
     });
 }
 
+// `docker ps --format` emits one JSON object per line. A broken response cannot prove a stack healthy.
+export function readComposeContainers(stdout) {
+  const projects = new Map();
+  for (const line of stdout.split("\n")) {
+    if (!line.trim()) continue;
+    let c;
+    try { c = JSON.parse(line); } catch { return null; }
+    if (!c?.project || [c.project, c.service, c.dependsOn, c.state, c.status].some((v) => typeof v !== "string")) return null;
+    const completed = c.dependsOn.split(",").map((dep) => dep.trim().split(":"))
+      .filter(([, condition]) => condition === "service_completed_successfully")
+      .map(([service]) => service);
+    if (!projects.has(c.project)) projects.set(c.project, []);
+    projects.get(c.project).push({ service: c.service, state: c.state, status: c.status, completed });
+  }
+  return projects;
+}
+
 // "running" | "partial" (some of it, or unwell) | "stopped" | "busy" (on its way).
 export function ddevState(status) {
   if (status === "running") return "running";
@@ -102,14 +128,32 @@ export function ddevState(status) {
   return "stopped";
 }
 
-export function composeState(status) {
+function needsComposeContainers(status) {
+  const groups = status.split(",").map((s) => s.trim());
+  // Compose counts unhealthy containers as running. Other mixed states are already partial.
+  return groups.some((s) => /^running\(\d+\)$/.test(s))
+    && groups.every((s) => /^(running|exited)\(\d+\)$/.test(s));
+}
+
+export function composeState(status, containers) {
   const running = /running\((\d+)\)/.exec(status)?.[1];
   if (!running) return /restarting/.test(status) ? "partial" : "stopped";
-  return status.split(",").every((s) => s.trim().startsWith("running")) ? "running" : "partial";
+  const fallback = status.split(",").every((s) => s.trim().startsWith("running")) ? "running" : "partial";
+  if (!containers?.length || !needsComposeContainers(status)) return fallback;
+
+  const active = containers.filter((c) => c.state === "running");
+  if (!active.length || active.some((c) => c.status.includes("(unhealthy)"))) return "partial";
+  const done = (c) => c.state === "exited" && c.status.startsWith("Exited (0)") && c.service
+    && containers.some((other) => other !== c && other.completed.includes(c.service));
+  if (!containers.every((c) => c.state === "running" || done(c))) return "partial";
+
+  // The two commands can see different snapshots. Require both counts before upgrading a mixed stack.
+  const exited = Number(/exited\((\d+)\)/.exec(status)?.[1] ?? 0);
+  return active.length === Number(running) && containers.length - active.length === exited ? "running" : fallback;
 }
 
 // A folder's stacks: [{ id, kind: "ddev" | "compose", name, dir, state, url?, project?, dev? }]. `lists`:
-// one machine's { ddev, compose } (null where it couldn't be asked); `found`: readFound() for the folder.
+// one machine's { ddev, compose, containers } (null where it couldn't be asked); `found`: readFound() for the folder.
 // A dev container's stack (`dev: true`) is named after its project folder, and is never the stack of a
 // compose file found on disk: its first file may be the project's own `../docker-compose.yml`.
 export function stacksFor(folder, home, lists, found) {
@@ -126,7 +170,7 @@ export function stacksFor(folder, home, lists, found) {
   }
   for (const c of lists?.compose ?? []) {
     const dir = c.dev ?? (c.files[0] ? parent(c.files[0]) : null);
-    if (dir && under(dir, f) && levels(dir, f) <= DEPTH) out.push({ id: `compose:${c.name}`, kind: "compose", name: c.dev ? base(c.dev) : c.name, dir, state: composeState(c.status), project: c.name, dev: Boolean(c.dev) });
+    if (dir && under(dir, f) && levels(dir, f) <= DEPTH) out.push({ id: `compose:${c.name}`, kind: "compose", name: c.dev ? base(c.dev) : c.name, dir, state: composeState(c.status, lists.containers?.get(c.name)), project: c.name, dev: Boolean(c.dev) });
   }
   for (const dir of found?.compose ?? []) {
     if (!out.some((s) => s.kind === "compose" && !s.dev && s.dir === dir)) out.push({ id: `compose:${dir}`, kind: "compose", name: base(dir), dir, state: "stopped", project: null });
@@ -163,8 +207,8 @@ export async function adminerUrl(stack) {
   return null;
 }
 
-// One machine's lists. A program that isn't there answers null for its part.
-export async function lists(on) {
+// One machine's lists. Show the summaries while waiting for container details.
+export async function lists(on, publishSummary) {
   const ask = async (cmd, args, read) => {
     try {
       const r = await exec(cmd, args, { on, timeout: 20000 });
@@ -175,7 +219,11 @@ export async function lists(on) {
     ask("ddev", ["list", "--json-output"], readDdev),
     ask("docker", ["compose", "ls", "--all", "--format", "json"], readCompose),
   ]);
-  return { ddev, compose };
+  const summary = { ddev, compose, containers: null };
+  if (!compose?.some((c) => needsComposeContainers(c.status))) return summary;
+  publishSummary?.(summary);
+  const containers = await ask("docker", ["ps", "-a", "--filter", `label=${COMPOSE_PROJECT}`, "--format", `{${PS_FORMAT}}`], readComposeContainers);
+  return { ...summary, containers };
 }
 
 export async function found(folder, on) {

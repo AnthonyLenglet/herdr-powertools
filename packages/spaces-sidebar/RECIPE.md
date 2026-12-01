@@ -20,6 +20,8 @@ The space menu opens the local project folder in a configured external app and o
 
 Install `mods/spaces-sidebar/`. In a personal copy of the layout set the existing `spaces` block's `content.mod` to `spaces-sidebar`. Start from Herdr's Spaces view, use `spaces()`, `machines()`, `agents()` and `space.move`, and store folder membership and project placement in shared `space.folders`. Query DDEV and Docker Compose per machine while Herdr is active. Use the bundled site and dev-container art and Herdr's Docker icon.
 
+For Compose summaries with only running and exited states and at least one running container, use one machine-wide `docker ps -a` with the Compose project label filter. Read project, service and dependency labels individually. Count an exit of zero as complete when another container in the same project depends on that service with `service_completed_successfully`. Show green when the stack has a running container and each container is running without an unhealthy status or has completed. Show the Compose summary while details are pending or unavailable.
+
 Read optional `external-apps.json` beside `keys.json` and offer available folder launchers. The default folder presets are VS Code and Obsidian for a registered vault. Read Mailpit URLs from the machine’s project list. On right-click, use `ddev describe --json-output --skip-hooks` for the running local projects in that menu to read their Adminer URLs. Pass the selected URL to `cx.open_url()`. [Settings and examples](../../docs/external-apps.md)
 
 ## Watch out

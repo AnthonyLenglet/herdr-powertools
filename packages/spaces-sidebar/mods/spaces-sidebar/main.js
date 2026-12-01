@@ -86,8 +86,8 @@ const FALLBACK = 60000;
 // run out of the app's open files (256 when started from the Dock on macOS) or
 // past a machine core's 16 running execs, and those spaces wait for FALLBACK.
 const AT_ONCE = 6;
-// Containers: each machine's `ddev list` and `docker compose ls` this often, a project folder's
-// stack files this often, both only while Herdr is in front (stacks.js).
+// Containers: each machine's stack lists and a project folder's stack files are polled at separate
+// intervals while Herdr is in front (stacks.js).
 const STACK_POLL = 15000;
 const STACK_FIND = 300000;
 
@@ -164,7 +164,7 @@ export default class Spaces extends View {
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
     this.refreshMachines(cx);
     cx.timer.every(15000, cx => this.refreshMachines(cx));
-    this.stackLists = {}; // machine ("" here) -> { ddev, compose }: what its programs say is there
+    this.stackLists = {}; // machine ("" here) -> { ddev, compose, containers }: what runs there
     this.listAt = {}; // machine -> when they were last asked
     this.listing = new Set(); // machines being asked now
     this.stackFiles = {}; // where() of a project folder -> { at, found }
@@ -271,7 +271,10 @@ export default class Spaces extends View {
       this.listing.add(k);
       this.listAt[k] = now;
       cx.spawn(async (cx) => {
-        this.stackLists[k] = await stacks.lists(m);
+        this.stackLists[k] = await stacks.lists(m, (summary) => {
+          this.stackLists[k] = summary;
+          cx.notify();
+        });
         this.listAt[k] = Date.now();
         this.listing.delete(k);
         cx.notify();
