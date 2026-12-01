@@ -4,7 +4,7 @@
 # date. It checks the files as they are in the checkout. `git push --no-verify` skips it.
 # Turned on per clone with `git config core.hooksPath .githooks` (see the README).
 cd "$(git rev-parse --show-toplevel)" || exit 1
-fail() { echo "pre-push: $1" >&2; exit 1; }
+fail() { echo "error: pre-push: $1" >&2; exit 1; }
 
 python3 docs/check-shared.py || fail "shared mod helpers differ"
 python3 docs/sync-mods.py --check || fail "mods/ is not what packages/ holds: sync, try it in Herdr, then push"
@@ -35,5 +35,14 @@ for pkg in $changed; do
   out=$(node --test $tests 2>&1) || { printf '%s\n' "$out" | tail -n 40 >&2; fail "the tests of $pkg fail"; }
 done
 
-out=$(python3 docs/gallery.py --check 2>&1) || { printf '%s\n' "$out" >&2; fail "the gallery files are stale: run python3 docs/gallery.py"; }
+gallery_python=python3
+if [ -x .venv/bin/python ]; then
+  gallery_python=.venv/bin/python
+fi
+"$gallery_python" -c 'from PIL import Image, ImageDraw, ImageFilter, ImageFont' 2>/dev/null ||
+  fail "the gallery check needs Pillow. Run python3 -m venv .venv and .venv/bin/python -m pip install Pillow"
+out=$("$gallery_python" docs/gallery.py --check 2>&1) || {
+  printf '%s\n' "$out" >&2
+  fail "the gallery check failed. To regenerate the gallery, run $gallery_python docs/gallery.py"
+}
 exit 0

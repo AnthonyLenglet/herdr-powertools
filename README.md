@@ -254,6 +254,15 @@ The mod sources live under `packages/<feature>/mods/`. For development, run `pyt
 
 To keep those copies in step with git, turn on the repository's hooks once in each clone: `git config core.hooksPath .githooks`. After a pull, a checkout or a rebase they sync `mods/`. Before a push they check that `mods/` is what `packages/` holds (`python3 docs/sync-mods.py --check`), that shared helper copies match (`python3 docs/check-shared.py`), that the tests of every package the push changes pass, and that the gallery files are up to date; `git push --no-verify` skips the checks.
 
+The gallery check needs Pillow. Set it up once from the repository root so Herdr and your terminal use the same Python for the gallery check.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install Pillow
+```
+
+The hook uses `python3` from its PATH when there is no `.venv/bin/python`.
+
 The checkout can itself be the Herdr app home. The runtime mods, Herdr's shipped layouts and private app state are ignored.
 
 ## License
