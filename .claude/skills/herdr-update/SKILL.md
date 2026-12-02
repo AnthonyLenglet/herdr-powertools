@@ -1,11 +1,13 @@
 ---
 name: herdr-update
-description: Herdr update check. Compares this setup's clones and custom mods with what changed in Herdr since they were last checked, and reports what breaks, what to port and what's new. Use after Herdr updates itself, when the owner asks what a new Herdr version means for this setup, or before porting the clones.
+description: Herdr update check. Compares this setup's clones and custom mods with what changed in Herdr and in herdr-core since they were last checked, and reports what breaks, what to port and what's new. Use after Herdr or herdr-core updates itself, when the owner asks what a new Herdr or core version means for this setup, or before porting the clones.
 ---
 
 # Check a Herdr update
 
 This setup's mods and layout were built against one Herdr version. Herdr has since updated itself. This skill finds everything in between that bears on the setup and ends in one **report** to the owner.
+
+Two programs update, each with its own version, repository and changelog: the app (`herdr-app`, `herdrdev/herdr-app`) and the core (`hc`, `herdrdev/herdr-core`). The core can update without the app: Settings → Updates and `app.update_core` move it on their own. A check covers both ranges. When only the core moved, it is a **core-only check**: steps 3 and the app parts of 4 and 5 have nothing to read, since the clones and their originals are app files.
 
 Use the scratchpad (outside Claude Code: `$TMPDIR/herdr-update`) for upstream sources and comparisons. The only repository write during a release check is its entry in `checks.md` (step 7). **The run ends with the report.**
 
@@ -17,17 +19,26 @@ Use the scratchpad (outside Claude Code: `$TMPDIR/herdr-update`) for upstream so
 - **Last checked:** the `to` version of the newest entry in `checks.md`.
 - **Start:** the newer of the two. **Installed:** `herdr-app --version`.
 - **Open items:** every item still under "Open" in any entry of `checks.md`. They are carried into this report as they are, and they don't need checking again.
+- **Core start:** the `core` `to` version of the newest entry in `checks.md` that names one. An older entry without one: the newest herdr-core release dated on or before that entry's date (`gh api "repos/herdrdev/herdr-core/tags"`, and the dates in its changelog), and say in the report that it was inferred.
+- **Core installed:** `version` in `hc server status --json`, the core that is running. `hc --version` is the installed binary; if the two differ, the core has not restarted into the update yet: check up to the running version and say so in **Health**.
 
-If start is the installed version, report the checked version and any open items, then stop before fetching or writing a log entry. Otherwise fetch these once and save them in the scratchpad:
+If start is the installed version and core start is core installed, report both checked versions and any open items, then stop before fetching or writing a log entry. Otherwise fetch what moved, once, into the scratchpad. The app:
 
 ```sh
 gh api "repos/herdrdev/herdr-app/contents/CHANGELOG.md?ref=v<installed>" -H "Accept: application/vnd.github.raw" > <scratch>/CHANGELOG.md
 gh api "repos/herdrdev/herdr-app/compare/v<start>...v<installed>" > <scratch>/compare.json
 ```
 
-The compare lists at most 300 files and gives no warning when it cuts. If `jq '.files|length'` says 300, use a local diff of the upstream tags in the scratchpad for the full file list and patches.
+The core:
 
-Done when: start, installed, and every version between them (the `## [x.y.z]` headings of the changelog) are named.
+```sh
+gh api "repos/herdrdev/herdr-core/contents/CHANGELOG.md?ref=v<core installed>" -H "Accept: application/vnd.github.raw" > <scratch>/core-CHANGELOG.md
+gh api "repos/herdrdev/herdr-core/compare/v<core start>...v<core installed>" > <scratch>/core-compare.json
+```
+
+A compare lists at most 300 files and gives no warning when it cuts. If `jq '.files|length'` says 300, use a local diff of the upstream tags in the scratchpad for the full file list and patches.
+
+Done when: start, installed, core start, core installed, and every version between them (the `## [x.y.z]` headings of each changelog) are named.
 
 ## 2. Health now
 
@@ -36,7 +47,8 @@ Done when: start, installed, and every version between them (the `## [x.y.z]` he
 - `find . -maxdepth 2 -name '*.error'` finds nothing (`layout.error`, `keys.error`, `settings.error`, `programs.error`: a file Herdr refused).
 - Run `python3 docs/sync-mods.py --check` before interpreting the runtime checks. Identify any stale runtime copy so its result is attributed to the code actually checked.
 - `herdr-app check mods/<name>` passes for every custom mod listed by `packages/*/mods/*/mod.json`.
-- Record the local `hc --version` separately. Where a release changes a core-dependent feature, identify the required core version and the affected uses, such as Quick Actions background jobs or File Editor’s remote previews.
+- Record `hc --version` and the running core's version (step 1). Where an app release changes a core-dependent feature, identify the required core version and the affected uses, such as Quick Actions background jobs or File Editor’s remote previews.
+- Find every use of the core in `packages/` (`rg -n '\bhc\(|hc (run|exec|put|get|read|kill|rm|machine)' packages`) and in `docs/screenshots/` (the sandbox runs its own core). These are what step 4 holds core items against.
 
 Done when: each of these has a result, and every custom mod has a pass or fail line with any warnings, quoting the exact error on a fail.
 
@@ -83,7 +95,9 @@ An **item** is one feature or one fix. Read every release after start through th
 3. **Lifts a limit:** it gives what a note in `AGENTS.override.md` or `docs/agents/` says a mod can't have. For example: more than one selection, a scroll position, a mark beside an editor line, handlers on virtual-list rows, a remote `writeTextFile`, an import from another mod, a syntax highlighter for any text, a `props()` that stays the copy's own after an `await`, a faster script engine. Name the workaround it retires and its note.
 4. **Everything else:** what it is, in a sentence. Why it matters for this setup (or that it doesn't). How it could be used here: a setting, a command or `herdr` function a mod could call, a key to bind, a shipped feature to try.
 
-Done when: every item of every version in the range appears in the report exactly once.
+Read the core's changelog the same way, for every release after core start through core installed, and file its items under the same kinds. A core item touches the setup through the uses found in step 2: an `hc` command a mod runs and the JSON it reads back (Quick Actions jobs: `hc run --bg`, `get`, `read`, `put`, `kill`, `rm`; the sidebar's `hc machine`; File Editor's `hc exec --on`), `exec` with `on:` (it runs through the core there), the environment and folder terminals start with, kept terminals and their recovery, sub-agents and their parents, and the screenshot sandbox's core (`HC_SESSION`, `HC_SOCKET`, the environment it starts from). Name core items by their core version ("core 0.1.23").
+
+Done when: every item of every version in both ranges appears in the report exactly once.
 
 ## 5. The source
 
@@ -99,17 +113,19 @@ On each release check, inspect the Settings implementation (shipped as `frame/se
 
 For File Editor’s optional renderer patch, read `docs/native/README.md`. Check the stock renderer for both guide placement on literal tabs and guide continuation on wrapped lines. Run `git apply --check` with the documented patch against clean installed-tag sources in the scratchpad. In **The originals**, report which behaviors upstream provides and whether the patch applies. A clean apply proves only that the hunks fit. If the patch needs porting or retiring, propose the corresponding patch and documentation changes for the owner.
 
-Done when: every change in those files is matched to an item from step 4 or reported as a **silent change**, under the kind it would have had. Every other file in the compare gets one line saying why it doesn't touch the setup.
+In the core compare, read the diff of every file that says what `hc` accepts and prints: `docs/commands.md`, `crates/herdr-core/src/help.txt`, `crates/herdr-core/src/SKILL.md` (the manual `hc --skill` prints), `crates/herdr-core/src/cli.rs`, `crates/herdr-core/src/api/types.rs` and `schema/hc.openrpc.json`. Look for a renamed or removed option, a changed JSON field or output shape, a changed default, and what decides JSON versus text output (mods read piped output). Also read whatever implements a core use from step 2, such as `api/run.rs`, `exec.rs` and `platform/` for the environment and folder a terminal or command starts with. Tests, vendored code and build files get one line each.
+
+Done when: every change in those files is matched to an item from step 4 or reported as a **silent change**, under the kind it would have had. Every other file in either compare gets one line saying why it doesn't touch the setup.
 
 ### Subagents
 
-When the compare lists more than about 20 files, give steps 3, 4 and 5 each to its own subagent, in parallel. Give each its step number, the start and installed versions, the scratchpad path and `AGENTS.override.md`. The step-5 agent also gets the changelog and matches against it itself. Each returns items as `{ kind, version, item or file, mods touched, proposal }`, and no report. Merge them into the report.
+When the app compare lists more than about 20 files, give steps 3, 4 and 5 each to its own subagent, in parallel. Give each its step number, the start and installed versions, the scratchpad path and `AGENTS.override.md`. The step-5 agent also gets the changelog and matches against it itself. Each returns items as `{ kind, version, item or file, mods touched, proposal }`, and no report. Merge them into the report.
 
 ## 6. The report
 
 In the chat, in this order. An empty section keeps its heading and says "None."
 
-1. **Range:** start → installed, and the versions in between.
+1. **Range:** start → installed, and core start → core installed, with the versions in between. Say which one did not move.
 2. **Open from earlier checks:** the open items from `checks.md`, with their entry's date.
 3. **Health:** the results of step 2.
 4. **Moves what a workaround stands on**, 5. **Replaces a mod**, 6. **Lifts a limit:** one item each. Give the version and the item, the mods it touches, what it means for them and what is proposed. Mark silent changes from step 5.
@@ -123,7 +139,7 @@ In the chat, in this order. An empty section keeps its heading and says "None."
 Add an entry at the top of `checks.md`, under its title:
 
 ```markdown
-## <date>: <start> → <installed>
+## <date>: <start> → <installed>, core <core start> → <core installed>
 
 Open:
 - 1. <proposed change, as numbered in the report>
@@ -131,7 +147,7 @@ Open:
 Settled:
 ```
 
-Every proposed change starts under "Open". The repository is public, so an entry holds versions, dates and short titles that name mods and Herdr features only: no paths outside this folder, no machine, space or project names, nothing personal.
+A core-only check keeps the app's version on both sides (`0.1.18 → 0.1.18, core 0.1.22 → 0.1.23`). Every proposed change starts under "Open". An entry with nothing to propose says `- None.` under "Open". The repository is public, so an entry holds versions, dates and short titles that name mods and Herdr features only: no paths outside this folder, no machine, space or project names, nothing personal.
 
 ## After the report
 
@@ -143,4 +159,4 @@ Make a proposed change only after the owner names it. Then:
 - Try again the "Behavior to preserve" items the report named, and say which could not be driven from a shell.
 - In `checks.md`, move the item under "Settled", marked `made` or `declined`.
 
-Advance the clone baseline through consecutive settled entries in release order. An earlier open entry holds the baseline at the last fully settled version. Update `from version <old>` in the clone entries of "What is custom" and in the clones' notes in `docs/agents/`, the supported Herdr version in the README's install section, and `(version <old>)` in the clone notices in `NOTICE`. Other version mentions date a fact ("since 0.1.17") or identify a patch target.
+Advance the clone baseline through consecutive settled entries in release order. A core-only entry never moves it: the clones copy app files. An earlier open entry holds the baseline at the last fully settled version. Update `from version <old>` in the clone entries of "What is custom" and in the clones' notes in `docs/agents/`, the supported Herdr version in the README's install section, and `(version <old>)` in the clone notices in `NOTICE`. Other version mentions date a fact ("since 0.1.17") or identify a patch target.

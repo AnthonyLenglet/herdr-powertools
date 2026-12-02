@@ -2,6 +2,16 @@
 
 Newest first. Each entry is written by the `herdr-update` skill (see its step 7 for the format).
 
+## 2026-12-02: 0.1.18 → 0.1.18, core 0.1.22 → 0.1.23
+
+Core start inferred: the entry below names no core; 0.1.22 was the newest core release before it.
+
+Open:
+- 1. Quick Actions: run one local and one remote background action under core 0.1.23 (terminals now start from the login environment); no edit expected
+- 2. Screenshot sandbox: take one picture again to confirm its core starts with the sandbox's PATH from its own home's login profile; no edit expected
+
+Settled:
+
 ## 2026-11-24: 0.1.17 → 0.1.18
 
 Open:
