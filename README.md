@@ -145,7 +145,7 @@ See each space’s branch, agents and containers. Drag a space into a folder and
 
 ### Workspace controls
 
-Use the status bar arrows or press a mouse side button over a terminal to return to the tab and pane you left. Right-click either arrow to jump to a recent workspace. **Quick Actions** opens with <kbd>Alt</kbd>+<kbd>Q</kbd> or the adjacent status button. Save a project command once and run it in a new terminal tab on that project’s machine.
+Use the status bar arrows, <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> or a mouse side button over a terminal to return to the tab, pane and side panel you left, even after a restart. Right-click either arrow to jump to a recent workspace. **Quick Actions** opens with <kbd>Alt</kbd>+<kbd>Q</kbd> or the adjacent status button. Save a project command once and run it in a new terminal tab on that project’s machine.
 
 ![Saved DDEV commands, the recent workspaces menu and the status bar arrows](docs/images/workspace-tools.webp)
 
@@ -176,6 +176,7 @@ All in `keys.json`. A feature's page says what each key does; this is what to co
 | Git Panel | `ctrl-cmd-g` from `global` to toggle Git with the Power Tools tab bar |
 | Project Search | the sections `mod:project-search` and `mod:project-search > Input`, and `cmd-shift-f`, `f4`, `shift-f4` from `global` |
 | Go to File | the section `mod:go-to-file > Input`, and `cmd-o` from `global` |
+| Back and Forward | `cmd-shift-left` and `cmd-shift-right` from `global` |
 | Quick Actions | `alt-q` from `global` |
 | Spotify Mini | The `spotify-mini` actions in `global` (Ctrl+Cmd with M, P, arrows or L) |
 | Hide Names | `cmd-shift-h` from `global` |

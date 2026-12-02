@@ -1,22 +1,34 @@
 // Back and forward buttons, like Slack's: every space and tab you look at goes into a history,
-// and the arrows step through it. A step is a tab; clicking around panes inside a tab only
-// updates which pane that step comes back to.
+// and the arrows step through it. A step is a tab; clicking around panes inside a tab, or
+// opening another side panel, only updates what that step comes back to (history.js).
+// The history is kept in localStorage, so it survives restarts, layout switches and reloads.
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, closeOverlay, focused, nextCommand, openOverlay, panes, props, run, shared, spaces, theme } from "herdr";
+import { checking, closeOverlay, focused, layout, nextCommand, openOverlay, panes, props, run, shared, spaces, theme } from "herdr";
 import * as alias from "./alias.js";
+import * as H from "./history.js";
 
-const MAX_STEPS = 100;
 const ROW_HEIGHT = 28;
-// A step runs space.select, tab.select and pane.focus in turn, and a render can land between them.
-const ARRIVAL_WINDOW_MS = 1000;
+const STORE = "history";
+// The tab bar puts back each space's own panel on the render after a space switch; the
+// step's panel has to land after that, or the tab bar's restore replaces it.
+const PANEL_AFTER_MS = 300;
 
-const sameTab = (a, b) => a.space === b.space && a.tab === b.tab;
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
 
-function tabExists(step, available) {
-  const space = available.find((s) => s.id === step.space);
-  return Boolean(space && space.tabs.some((t) => t.id === step.tab));
+// The side panel shown now: its child's id, null when closed, undefined in a layout without one.
+function panelNow() {
+  const root = layout(), panel = find(root, "panel"), body = find(panel, "panel-body");
+  if (!panel || !body) return undefined;
+  return panel.hidden ? null : body.active ?? null;
 }
 
 export default class BackForward extends View {
@@ -26,69 +38,41 @@ export default class BackForward extends View {
       this.menu = p;
       return;
     }
-    this.recent = [];
-    this.steps = [];
-    this.index = -1;
-    this.goingTo = null;
+    this.history = checking() ? H.create() : H.load(localStorage.getItem(STORE));
     if (!checking()) cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "back" || command === "forward") this.go(command === "back" ? -1 : 1);
+        if (command === "back" || command === "forward") this.go(command === "back" ? -1 : 1, cx);
         cx.notify();
       }
     });
   }
 
-  // Render runs on every focus change, so this is where the history follows along.
-  follow() {
-    const f = focused();
-    if (!f?.space || !f.tab) return;
-    if (this.recent[0] !== f.space) {
-      this.recent = [f.space, ...this.recent.filter((id) => id !== f.space)].slice(0, MAX_STEPS);
-    }
-    if (this.goingTo !== null) {
-      const target = this.steps[this.goingTo.index];
-      if (target && sameTab(target, f)) {
-        this.goingTo = null;
-        this.index = this.steps.indexOf(target);
-        if (f.pane) target.pane = f.pane;
-        return;
-      }
-      if (target && Date.now() - this.goingTo.at < ARRIVAL_WINDOW_MS) return;
-      this.goingTo = null;
-    }
-    const current = this.steps[this.index];
-    if (current && sameTab(current, f)) {
-      if (f.pane) current.pane = f.pane;
-      return;
-    }
-    this.steps = this.steps.slice(0, this.index + 1);
-    this.steps.push({ space: f.space, tab: f.tab, pane: f.pane });
-    if (this.steps.length > MAX_STEPS) this.steps.shift();
-    this.index = this.steps.length - 1;
+  keep() {
+    if (!checking()) localStorage.setItem(STORE, H.save(this.history));
   }
 
-  // The nearest step in that direction whose tab still exists and isn't the one already shown.
-  // Closing the tab between two visits to another leaves those visits side by side in the history.
-  nextIndex(direction, available) {
-    const from = this.goingTo?.index ?? this.index;
-    const current = this.steps[from];
-    for (let i = from + direction; i >= 0 && i < this.steps.length; i += direction) {
-      const step = this.steps[i];
-      if (tabExists(step, available) && !(current && sameTab(step, current))) return i;
-    }
-    return null;
-  }
-
-  go(direction) {
-    const i = this.nextIndex(direction, spaces());
-    if (i === null) return;
-    // Keep the destination pane even if space.select causes a render on the right tab first.
-    const { space, tab, pane } = this.steps[i];
-    this.goingTo = { index: i, at: Date.now() };
+  go(direction, cx) {
+    // A copy of the destination: renders between these commands may already change the step.
+    const target = H.start(this.history, direction, spaces(), Date.now());
+    if (!target) return;
+    const { space, tab, pane, panel } = target;
     if (focused()?.space !== space) run("space.select", { id: space });
     run("tab.select", { id: tab });
     if (pane && panes().some((p) => p.tab === tab && p.pane === pane)) run("pane.focus", { pane });
+    if (panel !== undefined) cx.timer.after(PANEL_AFTER_MS, () => this.showPanel(tab, panel));
+  }
+
+  // Puts back the panel a step was left with, unless you have moved on or it is no longer there.
+  showPanel(tab, want) {
+    if (focused()?.tab !== tab) return;
+    const now = panelNow();
+    if (now === undefined || now === want) return;
+    if (want === null) run("layout.hide", { id: "panel" });
+    else if (find(find(layout(), "panel-body"), want)) {
+      run("layout.select", { stack: "panel-body", child: want });
+      run("layout.show", { id: "panel" });
+    }
   }
 
   mouseHistory(e, cx) {
@@ -96,7 +80,7 @@ export default class BackForward extends View {
     if (!m.alt || m.shift || m.control || m.platform || m.function) return;
     if (e.button !== "back" && e.button !== "forward") return;
     cx.stop_propagation();
-    this.go(e.button === "back" ? -1 : 1);
+    this.go(e.button === "back" ? -1 : 1, cx);
   }
 
   recentMenu(t, available) {
@@ -126,24 +110,25 @@ export default class BackForward extends View {
   }
 
   button(t, id, icon, direction, label, available) {
-    const enabled = this.nextIndex(direction, available) !== null;
+    const enabled = H.nextIndex(this.history, direction, available) !== null;
     return div().id(id).size(28).flex_none().flex().items_center().justify_center().rounded(7)
       .text_color(enabled ? t.foreground : t.dim).opacity(enabled ? 1 : 0.45)
       .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
       .tooltip(`${label} · Right-click for recent workspaces`)
       .on_mouse_down("right", (e, cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: "back-and-forward", kind: "popup", at: e.position, width: 260, props: { recent: this.recent } });
+        openOverlay({ mod: "back-and-forward", kind: "popup", at: e.position, width: 260, props: { recent: this.history.recent } });
       })
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => this.go(direction))
+      .on_click((_e, cx) => this.go(direction, cx))
       .child(svg(`mods/workspace-chrome/${icon}.svg`).size(18));
   }
 
   render() {
     const t = theme(), available = spaces();
     if (this.menu) return this.recentMenu(t, available);
-    this.follow();
+    // Render runs on every focus and layout change, so this is where the history follows along.
+    if (H.follow(this.history, focused(), panelNow(), Date.now())) this.keep();
     // Outside the status block, capture the press before the editor or diff gets it.
     // Inside, the same gesture goes through the block's own button handlers.
     const press = (e, cx) => this.mouseHistory(e, cx);
