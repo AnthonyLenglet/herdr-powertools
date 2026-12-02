@@ -7,10 +7,11 @@ Newest first. Each entry is written by the `herdr-update` skill (see its step 7 
 Core start inferred: the entry below names no core; 0.1.22 was the newest core release before it.
 
 Open:
-- 1. Quick Actions: run one local and one remote background action under core 0.1.23 (terminals now start from the login environment); no edit expected
-- 2. Screenshot sandbox: take one picture again to confirm its core starts with the sandbox's PATH from its own home's login profile; no edit expected
+- None.
 
 Settled:
+- 1. Quick Actions: run one local and one remote background action under core 0.1.23 (terminals now start from the login environment) — no change needed: `hc run --bg`, `get`, `read` and the remote `hc put` behave as before; jobs get the login PATH and no variables of the caller (the remote core was still 0.1.22); the dialog itself was not driven
+- 2. Screenshot sandbox: take one picture again to confirm its core starts with the sandbox's PATH from its own home's login profile — no change needed: a core started from an agent's shell gave its terminals the demo bin first and none of the agent's variables, and the `tools` step shot as before; Homebrew now comes after the system folders in its terminals' PATH
 
 ## 2026-11-24: 0.1.17 → 0.1.18
 
