@@ -14,6 +14,8 @@ Follow the focused pane's repository, with a chooser for repositories inside it 
 
 Open a failed commit run or PR check on request. For GitHub Actions, show the failed jobs, step names and a bounded log with Copy log. Offer the original URL when GitHub cannot supply the log or the provider hosts its own check.
 
+Offer **Discard All…** in the Uncommitted changes row's right-click menu and in the menu of each file in its changes list. Ask first and save staged and unstaged changes in one recovery stash. Include untracked files in that stash only if the user checks **Also remove untracked files**. Leave ignored files alone.
+
 Offer **Review branch…** on a branch in Refs and on the current repository. Let the reader filter local and remote base refs and open a committed branch comparison in the tab’s Git Diff pane.
 
 ## Built from

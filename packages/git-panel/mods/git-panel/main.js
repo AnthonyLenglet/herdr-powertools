@@ -779,6 +779,10 @@ export default class GitPanel extends View {
 
   menu(m) {
     const all = { ...this.about(), tab: focused()?.tab, ...m };
+    if (m.kind === "work" || (m.kind === "file" && m.work)) {
+      const { staged, unstaged } = this.status;
+      all.untrackedOnly = !staged.length && unstaged.every((file) => file.mark === "U");
+    }
     if (this.root && any(all)) openOverlay({ mod: MOD, kind: "popup", width: m.kind === "repos" ? 360 : 268, height: height(all), props: { menu: all } });
   }
 
