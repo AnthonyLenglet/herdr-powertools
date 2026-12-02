@@ -22,6 +22,7 @@ import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, setting
 import * as diff from "./diff.js";
 import * as review from "./review.js";
 import * as syntax from "./syntax.js";
+import * as wrap from "./wrap.js";
 import { guard } from "./git-guard.js";
 import FilePicker, { FILE_PICK } from "./file-picker.js";
 import ReviewNotes from "./notes.js";
@@ -101,6 +102,7 @@ export default class GitDiff extends View {
     this.scroll = VirtualListScrollHandle.new();
     this.seen = 0; this.req = null; this.groups = []; this.cur = null; this.doc = null; this.whole = false;
     this.mode = ["split", "unified"].includes(localStorage.getItem("mode")) ? localStorage.getItem("mode") : "auto";
+    this.wrap = localStorage.getItem("wrap") !== "false";
     try { this.viewed = JSON.parse(localStorage.getItem("viewed") ?? "{}") ?? {}; } catch { this.viewed = {}; }
     if (checking()) return;
     // What it showed before the app was closed.
@@ -327,7 +329,10 @@ export default class GitDiff extends View {
     this.styleRows(doc);
     if (s.kind === "branch") doc.anchors = review.anchors({ hunks });
     this.doc = doc;
-    if (fresh) this.scroll.scroll_to_item(0, "top");
+    if (fresh) {
+      this.scrollGoal = this.wrap ? { doc, index: 0 } : null;
+      this.scroll.scroll_to_item(0, "top");
+    }
   }
 
   buildRows(doc) {
@@ -364,7 +369,10 @@ export default class GitDiff extends View {
       this.styleRows(doc);
       const rows = this.layout() === "split" ? doc.split : doc.unified;
       const index = rows.findIndex((item) => item.kind === "gap" && item.hunk === row.hunk);
-      if (index >= 0) this.scroll.scroll_to_item(index);
+      if (index >= 0) {
+        this.scrollGoal = this.wrap ? { doc, rows, index } : null;
+        this.scroll.scroll_to_item(index);
+      }
       cx.notify();
     };
     if (row.action === "hide") { doc.expanded.delete(row.hunk); rebuild(); return; }
@@ -566,7 +574,15 @@ export default class GitDiff extends View {
     else if (name === "prev") this.step(-1, cx);
     else if (name === "viewed") this.mark(cx);
     else if (name === "files") this.pickFile();
-    else if (["mode", "unified", "split", "auto"].includes(name)) {
+    else if (name === "wrap") {
+      this.wrap = !this.wrap;
+      this.remember("wrap", String(this.wrap));
+      const drawn = this.drawn, ready = this.wrapReady;
+      if (!this.wrap) {
+        this.scrollGoal = null;
+        if (drawn?.plan) this.reflow(drawn.rows, null);
+      } else if (ready && ready.rows === drawn?.rows) this.reflow(ready.rows, ready.plan);
+    } else if (["mode", "unified", "split", "auto"].includes(name)) {
       this.mode = name === "mode" ? (this.layout() === "split" ? "unified" : "split") : name;
       this.remember("mode", this.mode);
     } else if (name === "whole") {
@@ -740,14 +756,19 @@ export default class GitDiff extends View {
         .child(this.button(t, "gd-prev", CHROME("chevron-left"), "The previous file (K)", "prev"))
         .child(this.button(t, "gd-next", CHROME("chevron-right"), "The next file (J)", "next")))
       .when(f.mark !== "D", (e) => e.child(this.button(t, "gd-edit", ICON("edit"), "Open the file in the editor (O)", "edit")))
+      .when(Boolean(this.doc?.hunks.length), (e) => e.child(this.button(t, "gd-wrap", null,
+        this.wrap ? "Turn off line wrapping" : "Wrap long lines to fit the pane", "wrap", { label: "Wrap", on: this.wrap })))
       .child(this.button(t, "gd-viewed", CHROME("check"), viewed ? "Viewed: click to take the mark back (V)" : "Mark as viewed, and go to the next file (V)", "viewed", { label: "Viewed", on: viewed }));
   }
 
   // The text of one line: in pieces where words changed, so those are colored stronger.
-  text(doc, line, t) {
+  text(doc, line, t, part, ends) {
+    if (part > 0 && (!ends || part >= ends.length)) return div();
     const strong = line.kind === "+" ? t.ansi2 + "50" : t.ansi1 + "50";
-    const pieces = doc.styles.get(lineKey(line));
-    if (!pieces) return div().flex_none().whitespace_nowrap().child(hard(line.text) || " ");
+    let pieces = doc.styles.get(lineKey(line));
+    const start = ends?.[part - 1] ?? 0, end = ends?.[part] ?? line.text.length;
+    if (!pieces) return div().flex_none().whitespace_nowrap().child(hard(line.text.slice(start, end)) || " ");
+    if (ends) pieces = wrap.clipPieces(pieces, start, end);
     return h_flex().flex_none().children(pieces.map((p) => div().flex_none().whitespace_nowrap()
       .when(Boolean(p.tone), (e) => e.text_color(t[toneColor[p.tone]]))
       .when(p.marked, (e) => e.bg(strong).rounded(2)).child(hard(p.text))));
@@ -782,29 +803,78 @@ export default class GitDiff extends View {
     return div().w(NUMBER).flex_none().pr(8).text_right().text_color(t.dim).child(n === undefined || n === null ? "" : String(n));
   }
 
-  unifiedRow(doc, row, t) {
+  unifiedRow(doc, row, t, part, ends) {
     if (row.kind === "gap") return this.gap(doc, row, t);
     if (row.kind === "hunk") return this.hunk(doc, row, t);
     const bg = this.tint(row.kind, t);
     return h_flex().w_full().h(ROW).flex_none().items_center().when(Boolean(bg), (e) => e.bg(bg))
-      .child(this.number(row.old, t)).child(this.number(row.next, t))
-      .child(div().w(SIGN).flex_none().text_color(row.kind === "+" ? t.ansi2 : row.kind === "-" ? t.ansi1 : t.dim).child(row.kind === " " ? "" : row.kind === "-" ? "−" : "+"))
-      .child(this.text(doc, row, t));
+      .child(this.number(part ? null : row.old, t)).child(this.number(part ? null : row.next, t))
+      .child(div().w(SIGN).flex_none().text_color(row.kind === "+" ? t.ansi2 : row.kind === "-" ? t.ansi1 : t.dim).child(part || row.kind === " " ? "" : row.kind === "-" ? "−" : "+"))
+      .child(this.text(doc, row, t, part, ends));
   }
 
-  splitRow(doc, row, t) {
+  splitRow(doc, row, t, part, ends) {
     if (row.kind === "gap") return this.gap(doc, row, t);
     if (row.kind === "hunk") return this.hunk(doc, row, t);
-    const half = (side) => {
+    const half = (side, cuts) => {
       const el = h_flex().flex_1().flex_basis(0).min_w(0).h_full().overflow_hidden().items_center();
       if (!side) return el.bg(t.raised + "70");
       const bg = this.tint(side.kind, t);
-      return el.when(Boolean(bg), (e) => e.bg(bg)).child(this.number(side.n, t)).child(this.text(doc, side, t));
+      return el.when(Boolean(bg), (e) => e.bg(bg)).child(this.number(part ? null : side.n, t)).child(this.text(doc, side, t, part, cuts));
     };
-    return h_flex().w_full().h(ROW).flex_none().child(half(row.left)).child(div().w(1).h_full().flex_none().bg(t.border)).child(half(row.right));
+    return h_flex().w_full().h(ROW).flex_none().child(half(row.left, ends?.[0])).child(div().w(1).h_full().flex_none().bg(t.border)).child(half(row.right, ends?.[1]));
   }
 
-  table(t) {
+  // Keep the logical row at the top when reflow changes its visual index.
+  reflow(rows, plan) {
+    const drawn = this.drawn;
+    const goal = this.scrollGoal;
+    if (goal?.doc === this.doc && (!goal.rows || goal.rows === rows)) {
+      this.scrollGoal = null;
+      this.scroll.scroll_to_item(plan?.starts[goal.index] ?? goal.index, "top");
+      return;
+    }
+    if (drawn?.rows !== rows || drawn.plan === plan) return;
+    const top = Math.floor(this.scroll.offset().y / drawn.height);
+    const index = drawn.plan ? wrap.logicalRow(drawn.plan.starts, top) : top;
+    this.scroll.scroll_to_item(plan?.starts[index] ?? index, "top");
+  }
+
+  wrapPlan(rows, side, cx) {
+    if (!this.wrap || !this.size) return null;
+    const room = this.width() - (this.narrow() ? 0 : LIST);
+    const code = side ? (room - 1) / 2 - NUMBER : room - NUMBER * 2 - SIGN;
+    const columns = Math.max(2, Math.floor((code - 10) / CHAR));
+    const matches = (entry) => entry?.rows === rows && entry.columns === columns;
+    if (matches(this.wrapReady)) {
+      this.wrapJob = null;
+      return this.wrapReady.plan;
+    }
+    if (!matches(this.wrapJob) && !checking()) {
+      const doc = this.doc, job = this.wrapJob = { rows, columns };
+      cx.spawn(async (cx) => {
+        await null;
+        const plan = { starts: [0], ends: [] };
+        let since = Date.now();
+        for (let i = 0; i < rows.length; i++) {
+          wrap.appendRow(plan, rows[i], side, columns);
+          if (i % 64 === 63 && Date.now() - since >= 12) {
+            await cx.sleep(0);
+            if (this.wrapJob !== job) return;
+            since = Date.now();
+          }
+        }
+        if (this.wrapJob !== job || this.doc !== doc) return;
+        this.wrapReady = { ...job, plan };
+        this.wrapJob = null;
+        if (this.wrap) this.reflow(rows, plan);
+        cx.notify();
+      });
+    }
+    return this.wrapReady?.rows === rows ? this.wrapReady.plan : null;
+  }
+
+  table(t, cx) {
     const doc = this.doc, f = this.file();
     const say = (text) => div().p(16).text_color(t.dim).child(text);
     if (!doc) return say(this.error ?? (!this.req ? "Click a file in the Git panel to see its diff here" : this.cur || !this.loaded ? "Reading…" : "Nothing changed here"));
@@ -812,21 +882,28 @@ export default class GitDiff extends View {
     if (doc.binary) return say("A binary file: there are no lines to compare");
     const side = this.layout() === "split", rows = side ? doc.split : doc.unified;
     if (!rows.length) return say(f?.mark === "D" ? "The file was deleted, and it was empty" : "No lines changed (only the file's mode, or it is empty)");
-    const width = side ? 0 : NUMBER * 2 + SIGN + (doc.widest + 2) * CHAR;
-    const lines = v_virtual_list("gd-rows", rows.length, ROW, (i) => String(i), (range) => {
+    const plan = this.wrapPlan(rows, side, cx);
+    this.drawn = { rows, plan, height: ROW };
+    const width = side || this.wrap ? 0 : NUMBER * 2 + SIGN + (doc.widest + 2) * CHAR;
+    const index = (i) => plan ? wrap.logicalRow(plan.starts, i) : i;
+    const count = plan?.starts[rows.length] ?? rows.length;
+    const lines = v_virtual_list("gd-rows", count, ROW, (i) => `${index(i)}:${i}`, (range) => {
       const out = [];
-      for (let i = range.start; i < range.end; i++) out.push(side ? this.splitRow(doc, rows[i], t) : this.unifiedRow(doc, rows[i], t));
+      for (let i = range.start; i < range.end; i++) {
+        const n = index(i), part = plan ? i - plan.starts[n] : 0, ends = plan?.ends[n];
+        out.push(side ? this.splitRow(doc, rows[n], t, part, ends) : this.unifiedRow(doc, rows[n], t, part, ends?.[0]));
+      }
       return out;
     }).track_scroll(this.scroll).size_full()
       .on_item_click((key, cx) => {
         if (doc !== this.doc) return;
-        const row = rows[Number(key)];
+        const row = rows[parseInt(key, 10)];
         if (row?.kind === "gap") this.expand(doc, row, cx);
         else if (row?.kind === "hunk") this.stageHunk(doc, row.hunk, cx);
         else this.noteLine(row, side);
       });
     return div().size_full().relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(SIZE)
-      .child(side ? lines : div().id("gd-x").size_full().overflow_x_scrollbar().child(div().w_full().min_w(width).h_full().child(lines)))
+      .child(side || this.wrap ? lines : div().id("gd-x").size_full().overflow_x_scrollbar().child(div().w_full().min_w(width).h_full().child(lines)))
       .child(Scrollbar.vertical("gd-rows").viewport_from_layout().absolute().inset_0())
       .when(doc.cut, (e) => e.child(div().absolute().bottom(8).right(16).px(8).py(3).rounded(6).bg(t.raised).text_size(11).text_color(t.muted).child(`Only the first ${diff.MOST} lines are shown`)));
   }
@@ -868,6 +945,6 @@ export default class GitDiff extends View {
             .child(div().flex_1().min_w(0).text_size(11).text_color(t.ansi1).child(this.actionError))
             .child(div().id("gd-dismiss-error").cursor_pointer().text_color(t.muted).tooltip("Dismiss")
               .on_click((_e, cx) => { this.actionError = null; cx.notify(); }).child("×"))))
-          .child(div().flex_1().min_h(0).child(this.table(t)))));
+          .child(div().flex_1().min_h(0).child(this.table(t, cx)))));
   }
 }

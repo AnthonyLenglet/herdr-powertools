@@ -6,7 +6,7 @@ Review a branch, commit, stash or working tree beside the terminal. Mark a file 
 
 ## What you see
 
-Put a file list with addition and deletion counts on the left and the patch on the right in the terminal's font size. Split working-tree files into staged and unstaged groups. Use syntax colors and distinct backgrounds for changed lines and words. Label the Unified, Split and Whole file controls. Auto chooses two columns when the text fits and the file exists on both sides. Unified scrolls horizontally and shows both line numbers.
+Put a file list with addition and deletion counts on the left and the patch on the right in the terminal's font size. Split working-tree files into staged and unstaged groups. Use syntax colors and distinct backgrounds for changed lines and words. Label the Unified, Split, Whole file and Wrap controls. Auto chooses two columns when the text fits and the file exists on both sides. Long lines wrap by default in both layouts. With wrapping off, Unified scrolls horizontally and Split clips long lines. Unified shows both line numbers.
 
 ## How it behaves
 
@@ -20,8 +20,8 @@ Install `mods/git-diff/` alongside the **Git Panel** package, which opens this v
 
 ## Watch out
 
-Keep commit, branch and stash comparisons read-only. Check the checkout and exact patch before piping a single hunk to Git on the checkout's machine with `git apply --cached`. Keep mode changes separate from content edits. Limit the diff to 6,000 lines and bound word and syntax processing. Save the source, mode and non-branch viewed marks in local storage. Share branch checkpoints, viewed blob pairs and notes by machine, checkout, branch and base. Key working-tree marks to changed content so switching context display does not clear them.
+Keep commit, branch and stash comparisons read-only. Check the checkout and exact patch before piping a single hunk to Git on the checkout's machine with `git apply --cached`. Keep mode changes separate from content edits. Limit the diff to 6,000 lines and bound word and syntax processing. Save the source, mode, wrap choice and non-branch viewed marks in local storage. Share branch checkpoints, viewed blob pairs and notes by machine, checkout, branch and base. Key working-tree marks to changed content so switching context display does not clear them.
 
 ## Done when
 
-Review two files, mark one viewed, and change it again from the terminal. Its tick clears. Switching between Unified and Split or revealing unchanged lines preserves ticks on the other files. Stage one of two hunks in a file, then unstage it. The working file stays intact.
+Review two files, mark one viewed, and change it again from the terminal. Its tick clears. Switching between Unified and Split or revealing unchanged lines preserves ticks on the other files. In a narrow pane, wrap a long line in both layouts and check that the next numbered line starts below both sides. Stage one of two hunks in a file, then unstage it. The working file stays intact.

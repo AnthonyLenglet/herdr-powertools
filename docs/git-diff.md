@@ -6,7 +6,8 @@ A pane beside the terminals for reading a change, opened by clicking a file in t
 
 *An uncommitted change side by side, with the changed words marked and one file ticked as viewed. The names in the pictures are made up.*
 
-- **Unified and Split.** Use the header or press `S` to switch. Auto uses Split when both columns fit and Unified for new or deleted files. Unified shows both line numbers and scrolls horizontally.
+- **Unified and Split.** Use the header or press `S` to switch. Auto uses Split when both columns fit and Unified for new or deleted files. Unified shows both line numbers.
+- **Wrap.** Long lines wrap by default in both layouts. Click **Wrap** above the diff or choose **Git Diff: Toggle Line Wrap** in the command palette. The pane remembers your choice. With wrapping off, Unified scrolls sideways and Split clips long lines at the column edge.
 - **Code and word highlights.** Added lines have a green background and removed lines have a red one. The exact words changed get a stronger tint. Syntax colors identify keywords, strings, comments and numbers in common code formats.
 - **Hunks and context.** Each hunk shows its starting line numbers and function name when Git provides one. Click a gap to show its unchanged lines in groups of up to 80. Click **Hide** to collapse that gap. Press `W` or click **Whole file** to see the whole diff with context.
 - **Files.** The list shows additions and deletions per file and groups uncommitted changes into staged and unstaged. Click the filename in a narrow pane or press `F` to search the changed files. `J` and `K`, the arrows, and the mouse's forward and back buttons move between files.
@@ -27,7 +28,7 @@ In the Git panel’s Refs view, right-click the branch you want to read, choose 
 - Click an added or removed line to write feedback. A split row with changes on both sides lets you choose the side. **Save note** keeps its path, original revision, side, line, excerpt and feedback. **Notes** lists these drafts for this checkout, branch and base, including after a restart. A note follows its line only when its context matches one changed line. Ambiguous or missing lines are marked outdated.
 - In **Notes**, tick the feedback to include and choose **Copy review notes**. The copy names the branch, the base and the pinned tip. Outdated or unverified notes stay in the list. **Remove** deletes a saved note.
 
-You can bind `git-diff.next`, `git-diff.prev`, `git-diff.viewed`, `git-diff.mode`, `git-diff.whole`, `git-diff.edit` and `git-diff.files` in `keys.json`. Use `git-diff.unified`, `git-diff.split` or `git-diff.auto` to choose a layout directly.
+You can bind `git-diff.next`, `git-diff.prev`, `git-diff.viewed`, `git-diff.mode`, `git-diff.wrap`, `git-diff.whole`, `git-diff.edit` and `git-diff.files` in `keys.json`. Use `git-diff.unified`, `git-diff.split` or `git-diff.auto` to choose a layout directly.
 
 ---
 
