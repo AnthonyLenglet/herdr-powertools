@@ -37,6 +37,7 @@ function bindSearchKeys(cx) {
   boundKeys = version;
 }
 
+const DIALOG_H = 640; // the dialog's height at the most (the form's and the output's)
 const BEAT_MS = 500; // the runner looks at the focus this often
 const ALIVE_MS = 20000; // the runner says that it is on the screen this often
 const STALE_MS = 60000; // after this time without a sign, there is no runner
@@ -150,7 +151,7 @@ export default class QuickActions extends View {
 
   statusView(t) {
     return h_flex().id("qa-status").size_full().items_center().justify_center()
-      .bg(t.chrome).border_t(1).border_color(t.border)
+      .bg(t.chrome)
       .child(div().id("qa-open").size(22).flex().items_center().justify_center().rounded(5).cursor_pointer()
         .text_color(this.busy || anyRunning() ? t.working : t.dim)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -185,14 +186,16 @@ export default class QuickActions extends View {
     this.outputText = null;
     this.agentList = []; // knownAgents(), for "with an agent" in the form
     this.hasKeybinds = false;
+    this.search = InputState.new({ placeholder: "Search the actions" });
+    this.search.on("change", (_e, cx) => { this.selected = 0; this.listScroll.scroll_to_item(0); cx.notify(); });
+    this.search.on("submit", (_e, cx) => { if (this.view === "list") this.runSelected(cx); });
+    this.view = this.props.confirm ? "confirm" : "list";
+    // Background work: not in a check, which would leave the host calls, timers and loop stranded.
+    if (checking()) return;
+    bindSearchKeys(cx);
     // The cx of a callback (init, a click, a key, a timer) is not valid after an await: async work goes
     // through cx.spawn, whose cx stays valid.
     cx.spawn(async (cx) => { try { this.agentList = (await knownAgents()) ?? []; cx.notify(); } catch { /* no agents */ } });
-    this.search = InputState.new({ placeholder: "Search the actions" });
-    this.search.on("change", (_e, cx) => { this.selected = 0; this.listScroll.scroll_to_item(0); cx.notify(); });
-    if (!checking()) bindSearchKeys(cx);
-    this.search.on("submit", (_e, cx) => { if (this.view === "list") this.runSelected(cx); });
-    this.view = this.props.confirm ? "confirm" : "list";
     this.refresh(cx);
     if (this.target) {
       const target = this.target;
@@ -202,7 +205,6 @@ export default class QuickActions extends View {
         cx.notify();
       });
     }
-    if (checking()) return;
     cx.spawn(async (cx) => {
       const text = await readTextFile(`${appHome().replace(/\\/g, "/").replace(/\/+$/, "")}/mods/keybinds/mod.json`).catch(() => null);
       this.hasKeybinds = text != null;
@@ -299,6 +301,10 @@ export default class QuickActions extends View {
     if (key === this.previewKey) return;
     this.previewKey = key;
     cx.spawn(async (cx) => {
+      // Called from render(): a sleep, not a plain await, so what follows (the host calls, the
+      // question's InputStates) runs as this view. A plain await's continuation can run in another
+      // mod's drain, and what it makes is released when that mod reloads.
+      await cx.sleep(0);
       let p;
       try { p = await prepare(a, this.target, answers); } catch (e) { p = { error: String(e?.message || e) }; }
       if (this.previewKey !== key) return;
@@ -641,7 +647,14 @@ export default class QuickActions extends View {
         ? "The Quick Actions item is not in the status bar of this layout. Keys and bar buttons run actions only with it." : null);
       body = listView(this, t, notice);
     }
-    return v_flex().id("quick-actions").size_full().min_h(0).bg(t.popover).text_color(t.foreground)
+    // mod.json gives the dialog no height, so Herdr fits it to this root (and to most of the
+    // window at the most): the list is as tall as its rows, up to DIALOG_H, and the form and the
+    // output keep DIALOG_H. The question the runner opens has a height of its own and fills it.
+    const fitted = !this.props.confirm;
+    const tall = this.view === "output" || (this.view === "edit" && this.draft);
+    return v_flex().id("quick-actions").min_h(0).bg(t.popover).text_color(t.foreground)
+      .when(!fitted, (el) => el.size_full())
+      .when(fitted, (el) => el.w_full().max_h(DIALOG_H).when(Boolean(tall), (el) => el.h(DIALOG_H)))
       .track_focus(this.handle)
       .on_mouse_down("back", (_e, cx) => {
         if (this.view === "output") { this.closeOutput(cx); cx.stop_propagation(); return; }

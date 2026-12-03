@@ -6,7 +6,7 @@ Configure project menu apps, Quick Actions defaults and Agent Usage collection f
 
 ## What you see
 
-A native dialog with a section list on the left and a scrolling page on the right. Match Herdr Settings at 880 by 620. Keep the title on a single line. External Apps lists enabled launchers in menu order with switches and reorder arrows. Quick Actions shows the script directory and timeout in minutes. Agent Usage shows a **Collect devcontainer usage** switch, on by default.
+A native dialog with a section list on the left and a scrolling page on the right. Match Herdr Settings: 880 wide, 620 tall or 85% of a shorter window, a 190 px section list (148 px in a window under 700 px), and settings as rows in rounded cards under short headings. External Apps lists enabled launchers in menu order with switches and reorder arrows. Quick Actions shows the script directory and timeout in minutes. Agent Usage shows a **Collect devcontainer usage** switch, on by default.
 
 ## How it behaves
 

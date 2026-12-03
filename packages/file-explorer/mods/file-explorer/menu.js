@@ -43,12 +43,12 @@ function rows(m, apps, diffInstalled) {
   ];
   // `folder`: the one, under root, the Search panel is asked to search ("": root itself).
   const find = (folder) => ({ label: "Find in Folder…", icon: "find", act: () => {
-    setShared(`${SEARCH}.ask`, { folder: folder ? `${m.root}/${folder}` : m.root, on: m.on ?? null, at: Date.now() });
+    setShared(`${SEARCH}.ask`, { folder: folder ? ops.under(m.root, folder) : m.root, on: m.on ?? null, at: Date.now() });
     run(`${SEARCH}.open`);
   } });
   const share = ops.canShare(m.on);
   if (m.path) {
-    const name = ops.base(m.path), abs = `${m.root}/${m.path}`;
+    const name = ops.base(m.path), abs = ops.under(m.root, m.path);
     const actions = opening({ path: abs, dir: m.dir });
     if (!m.dir && m.tab && m.diff && diffInstalled) actions.unshift({
       label: "Open Diff", icon: "diff",

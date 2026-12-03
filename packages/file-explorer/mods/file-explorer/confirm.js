@@ -4,8 +4,9 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, theme } from "herdr";
+import { props, closeOverlay, theme, window } from "herdr";
 import * as ops from "./ops.js";
+import { formatShortcut } from "./shortcut.js";
 
 export default class Confirm {
   init(cx) {
@@ -41,7 +42,7 @@ export default class Confirm {
       .rounded(8)
       .bg(t.popover)
       .text_size(13)
-      .child(h_flex().items_center().gap(8).child(div().flex_1().min_w(0).truncate().text_size(15).font_semibold().text_color(t.foreground).child(c.title ?? "Are you sure?")).child(div().flex_none().text_size(11).text_color(t.dim).child("Esc")))
+      .child(h_flex().items_center().gap(8).child(div().flex_1().min_w(0).truncate().text_size(15).font_semibold().text_color(t.foreground).child(c.title ?? "Are you sure?")).child(div().flex_none().text_size(11).text_color(t.dim).child(formatShortcut("escape", window()?.platform === "macos"))))
       .child(div().flex_1().min_h(0).text_color(t.muted).child(c.detail ?? ""))
       .child(
         h_flex()

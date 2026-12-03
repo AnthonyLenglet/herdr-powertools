@@ -14,7 +14,7 @@
     "caption": "See how long your Claude and Codex limits will last.",
     "shots": [
       {"crop": [73, 71, 1533, 706], "at": [572, 176], "width": 805},
-      {"crop": [884, 847, 721, 151], "at": [726, 514], "width": 492}
+      {"crop": [884, 847, 721, 153], "at": [726, 514], "width": 492}
     ]
   },
   "spaces-sidebar": {
@@ -40,20 +40,20 @@
   "git-diff": {
     "caption": "Review changes side by side and mark files viewed.",
     "shots": [
-      {"crop": [86, 71, 1507, 915], "at": [578, 170], "width": 791}
+      {"crop": [78, 71, 1523, 915], "at": [578, 170], "width": 791}
     ]
   },
   "file-editor": {
     "caption": "Edit and preview files beside the terminal.",
     "shots": [
-      {"crop": [61, 71, 749, 835], "at": [588, 117], "width": 541},
-      {"crop": [814, 151, 804, 704], "at": [848, 389], "width": 448}
+      {"crop": [56, 71, 749, 835], "at": [588, 117], "width": 541},
+      {"crop": [812, 151, 804, 704], "at": [848, 389], "width": 448}
     ]
   },
   "project-search": {
     "caption": "Find and replace across your whole project.",
     "shots": [
-      {"crop": [168, 71, 838, 890], "at": [586, 161], "width": 489},
+      {"crop": [161, 71, 838, 890], "at": [586, 161], "width": 489},
       {"crop": [1021, 71, 490, 897], "at": [828, 108], "width": 389}
     ]
   },
@@ -72,29 +72,29 @@
   "back-and-forward": {
     "caption": "Return to the tab and pane you left, or jump to a recent workspace.",
     "shots": [
-      {"picture": "workspace-tools", "crop": [422, 756, 464, 213], "at": [613, 208], "width": 574},
-      {"picture": "workspace-tools", "crop": [944, 823, 209, 78], "at": [900, 491], "width": 300}
+      {"picture": "workspace-tools", "crop": [422, 793, 464, 213], "at": [613, 208], "width": 574},
+      {"picture": "workspace-tools", "crop": [941, 857, 209, 78], "at": [900, 491], "width": 300}
     ]
   },
   "quick-actions": {
     "caption": "Run saved project commands in a new tab or in the background.",
     "shots": [
-      {"picture": "workspace-tools", "crop": [99, 71, 1474, 623], "at": [575, 187], "width": 682},
-      {"picture": "workspace-tools", "crop": [129, 282, 571, 121], "at": [652, 496], "width": 537}
+      {"picture": "workspace-tools", "crop": [99, 44, 1474, 687], "at": [575, 172], "width": 682},
+      {"picture": "workspace-tools", "crop": [129, 253, 571, 121], "at": [652, 510], "width": 537}
     ]
   },
   "spotify-mini": {
     "caption": "Control Spotify on your Mac and open your pinned playlists.",
     "shots": [
       {"crop": [300, 42, 846, 861], "at": [620, 52], "width": 570},
-      {"crop": [865, 924, 640, 56], "at": [570, 669], "width": 640}
+      {"crop": [865, 925, 640, 54], "at": [570, 669], "width": 640}
     ]
   },
   "file-explorer": {
     "caption": "Browse files with icons and Git status. Move, rename, or search.",
     "shots": [
       {"crop": [1021, 71, 490, 904], "at": [794, 85], "width": 422},
-      {"crop": [632, 210, 344, 742], "at": [608, 250], "width": 277}
+      {"crop": [625, 216, 344, 742], "at": [608, 250], "width": 277}
     ]
   },
   "hide-names": {

@@ -15,6 +15,12 @@
 // Keys, while the pane has the keyboard: J/K or ↓/↑ the next and the previous file, V viewed
 // (and on to the next one not viewed), S side by side or not, W the whole file, O the editor.
 // The mouse's back and forward buttons, over the pane: the previous and the next file.
+//
+// A task begun in render() (title(), requests(), filePicked(), wrapPlan(), and the pickers' and
+// the notes' in their files) first waits `cx.sleep(0)`, never `await null`: out of the draw,
+// where cx.notify() and commands are refused, and still this view. A plain await's continuation
+// waits in the job queue every mod shares and can run under another mod, which would then own
+// what it makes (key bindings, a localStorage write) and release it when it reloads.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
@@ -607,7 +613,7 @@ export default class GitDiff extends View {
     if (!result || result.target !== choice.id) return;
     this.fileChoice = null;
     cx.spawn(async (cx) => {
-      await null;
+      await cx.sleep(0);
       if (shared(FILE_PICK)?.target === choice.id) setShared(FILE_PICK, null);
       if (choice.req === this.req) this.select(this.all().find((file) => file.path === result.path && file.group === result.group), cx);
       cx.notify();
@@ -635,7 +641,7 @@ export default class GitDiff extends View {
     const me = panes().find((p) => p.mod === MOD && p.tab === this.tab);
     if (!me) return;
     this.titled = true;
-    if (!me.name) cx.spawn(async () => { await null; run("pane.rename", { pane: me.pane, name: TITLE }); });
+    if (!me.name) cx.spawn(async (cx) => { await cx.sleep(0); run("pane.rename", { pane: me.pane, name: TITLE }); });
   }
 
   // What the Git panel left in shared state, for this tab's pane.
@@ -644,7 +650,7 @@ export default class GitDiff extends View {
     if (!o || o.tab !== this.tab || o.at === this.seen || typeof o.root !== "string" || !o.source) return;
     this.seen = o.at;
     cx.spawn(async (cx) => {
-      await null;
+      await cx.sleep(0);
       if (shared(OPEN)?.at === o.at) setShared(OPEN, null);
       if (Date.now() - o.at < FRESH) this.take(o, cx);
       cx.notify();
@@ -853,7 +859,7 @@ export default class GitDiff extends View {
     if (!matches(this.wrapJob) && !checking()) {
       const doc = this.doc, job = this.wrapJob = { rows, columns };
       cx.spawn(async (cx) => {
-        await null;
+        await cx.sleep(0);
         const plan = { starts: [0], ends: [] };
         let since = Date.now();
         for (let i = 0; i < rows.length; i++) {

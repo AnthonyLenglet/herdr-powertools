@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { functionsFrom, view } from "../../../../docs/tests/mod-view.mjs";
 
 const source = name => new URL(`./${name}.js`, import.meta.url);
-const paneOps = host => functionsFrom(source("ops"), host, ["openPane", "base", "parent", "within"]);
+const paneOps = host => functionsFrom(source("ops"), host, ["openPane", "base", "parent", "within", "under"]);
 
 test("a file row requests a preview on one click and a permanent tab on double-click", () => {
   const requests = [];

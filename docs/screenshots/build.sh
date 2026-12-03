@@ -19,11 +19,21 @@ link() { ln -sf "$(real "$1")" "$DEMO/bin/$1"; }
 link hc; link node; link rg
 renderer=${HERDR_SHOTS_APP:-}
 local_build="$REPO/build/Herdr Power Tools.app/Contents/MacOS/Herdr"
-if [ -z "$renderer" ] && [ -x "$local_build" ]; then renderer=$local_build; fi
+stock="$(py -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$(real herdr-app)")"
+installed="$("$(real herdr-app)" --version | awk '{ print $2 }')"
+# A local build older than the installed Herdr would draw an old app: it is passed over, and said so.
+if [ -z "$renderer" ] && [ -x "$local_build" ]; then
+  built="$("$local_build" --version 2>/dev/null | awk '{ print $2 }')"
+  if [ "$built" = "$installed" ]; then renderer=$local_build
+  else echo "build: not using $local_build ($built; the installed Herdr is $installed)"; fi
+fi
 if [ -n "$renderer" ]; then
   [[ "$renderer" = /* && -x "$renderer" ]] || { echo "build: HERDR_SHOTS_APP must be an absolute executable path"; exit 1; }
   ln -s "$renderer" "$DEMO/bin/herdr-app"
-  touch "$DEMO/patched-guides"
+  # Only a Herdr other than the installed one is taken for the patched build the guide picture needs.
+  if [ "$(py -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$renderer")" != "$stock" ]; then
+    touch "$DEMO/patched-guides"
+  fi
 else
   link herdr-app
 fi
@@ -91,7 +101,9 @@ X
 cp "$REPO/layouts/herdr-powertools.json" "$A/layouts/"
 py "$REPO/docs/sync-mods.py" --home "$A"
 cp -R "$SHOTS/stage" "$A/mods/stage"
-mkdir -p "$A/data"
+mkdir -p "$A/data/mark-agents-unread"
+# The Agents list's Idle section starts folded; the Mark Unread picture needs its agents in view.
+printf '{\n  "idle.open": "true"\n}\n' > "$A/data/mark-agents-unread/store.json"
 cat > "$A/data/quick-actions.json" <<'X'
 {"actions":[
   {"id":"site-tests","name":"Run PHP tests","script":"ddev exec vendor/bin/pest","where":"tab","filter":"nimbus-web","icon":"play"},
@@ -118,14 +130,15 @@ X
 # a pointer over the window leaves hover marks in the shots. (scene.sh then minimizes it.)
 at=$(/usr/bin/osascript -e 'tell application "Finder" to get bounds of window of desktop' 2>/dev/null | awk -F', ' 'NF == 4 { print $3 - 120 ".0," $4 - 90 ".0" }' || true)
 printf '{"state":"windowed","bounds":[%s,2220.0,1410.0]}\n' "${at:-60.0,40.0}" > "$A/window.json"
-# The mods read nothing while Herdr is not the active app, and the sandbox never is one for long:
-# its copies are told that it is.
-grep -rlE '(window|app)\(\)\?\.active' "$A/mods" --include='*.js' | while read -r f; do
+# The mods read nothing while Herdr is not the active app, and some nothing while its window is not
+# visible. The sandbox is never the active app for long, and its window stays minimized, which
+# Herdr reports as not visible: its copies are told that it is both.
+grep -rlE '(window|app)\(\)\?\.(active|visible)' "$A/mods" --include='*.js' | while read -r f; do
   sed -i '' -E \
-    -e 's/(window|app)\(\)\?\.active === false/false/g' \
-    -e 's/(window|app)\(\)\?\.active !== false/true/g' \
-    -e 's/!(window|app)\(\)\?\.active/false/g' \
-    -e 's/(window|app)\(\)\?\.active/true/g' "$f"
+    -e 's/(window|app)\(\)\?\.(active|visible) === false/false/g' \
+    -e 's/(window|app)\(\)\?\.(active|visible) !== false/true/g' \
+    -e 's/!(window|app)\(\)\?\.(active|visible)/false/g' \
+    -e 's/(window|app)\(\)\?\.(active|visible)/true/g' "$f"
 done
 
 # ---- the fake projects ----

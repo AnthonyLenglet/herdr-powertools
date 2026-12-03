@@ -14,10 +14,13 @@
 // end, a button that starts or stops them (stacks.js); its menu does it one stack at a time. The
 // avatar carries how many agent sessions the space has, in the color of the most urgent one (an idle
 // one marked unread in mark-agents-unread counts as done).
+// Drawn as Herdr 0.1.19's sheet-side spaces list: its heading (not its "Search or run" field, which only
+// opened the palette: Cmd+Shift+P and the status bar do that),
+// and the layout's Space marks option (a color dot, or the lettered square; letters without it).
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, agents, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, props, home, nextCommand, notify } from "herdr";
+import { spaces, machines, panes, agents, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, layoutOptions, props, home, nextCommand, notify, checking } from "herdr";
 import * as model from "./model.js";
 import * as opening from "./open.js";
 import * as external from "./external-apps.js";
@@ -25,6 +28,7 @@ import * as stacks from "./stacks.js";
 import Menu, { naming, openMenu } from "./menu.js";
 import Naming from "./naming.js";
 import * as names from "./names.js";
+import { PALETTE, DEFAULT_COLOR, lettersOn, markFill } from "./colors.js";
 
 const MOD = "spaces-sidebar";
 const machineOf = model.machineOf;
@@ -47,7 +51,8 @@ function find(node, id) {
 }
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
-const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+const sidebarWidth = () => find(layout(), "sidebar")?.size?.px ?? Infinity;
+const narrow = () => sidebarWidth() < 160;
 
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
 // name, or the folder holding a hidden bare repo (<project>/.bare).
@@ -57,11 +62,25 @@ const repoName = (common) => {
   return own === ".bare" ? base(common.slice(0, -own.length - 1)) : own.replace(/\.git$/, "");
 };
 
-// Where a space is now: its first terminal's live folder, else where it was made.
-// `ps`: panes(), read once by the caller (each read copies every pane).
-function place(s, ps) {
-  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
-  return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+// Where each space is now: its first terminal's live folder (the first in pane order with one), else
+// where it was made. One pass over the panes for all the spaces (sheet-side's `spaceLocations`), not
+// one per space. `sp`, `ps`: spaces() and panes(), read once by the caller (each read copies the list).
+// `locations`: space id -> { cwd, key }, the key `JSON [machine, cwd]` naming the place (git and stacks
+// are kept by it); `spaceByTab`: tab id -> its space's id.
+function spaceLocations(sp, ps) {
+  const spaceByTab = new Map();
+  for (const s of sp) for (const tab of s.tabs ?? []) spaceByTab.set(tab.id, s.id);
+  const cwdBySpace = new Map();
+  for (const p of ps) {
+    const id = spaceByTab.get(p.tab);
+    if (id !== undefined && p.cwd && !cwdBySpace.has(id)) cwdBySpace.set(id, p.cwd);
+  }
+  const locations = new Map();
+  for (const s of sp) {
+    const cwd = cwdBySpace.get(s.id) || s.folder;
+    locations.set(s.id, { cwd, key: JSON.stringify([s.machine ?? null, cwd]) });
+  }
+  return { spaceByTab, locations };
 }
 // Keep the whole leading emoji in the avatar (same rule in spaces and picker).
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
@@ -77,7 +96,6 @@ const RAIL_CELL = 32;
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
-const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
@@ -98,10 +116,6 @@ async function both(a, b) {
   if (failed) throw failed.reason;
   return done.map((d) => d.value);
 }
-
-// What a stored color name looks like on an avatar (the same in every mod
-// that draws space avatars): one strong color per hue, light and dark alike.
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
 // A mark set on another, with a 1 px ring in the row's color around it (the selected row's color is
 // translucent: it goes over the sidebar's, so the ring hides what is under it).
@@ -129,13 +143,13 @@ export default class Spaces extends View {
       this.other.init(cx);
       return;
     }
-    this.git = {}; // where() -> { name, branch, ahead, behind, repo, top, linked }, null: not a repo
-    this.checked = {}; // where() -> when it was last looked at
-    this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-    this.pending = new Set(); // where()s to look at next
+    this.git = {}; // a place's key (spaceLocations) -> { name, branch, ahead, behind, repo, top, linked }, null: not a repo
+    this.checked = {}; // a place's key -> when it was last looked at
+    this.unsure = new Set(); // places' keys git couldn't answer for (a machine away)
+    this.pending = new Set(); // places' keys to look at next
     this.busy = {}; // pane -> an agent working or a program in front of its shell
     this.ready = {}; // machine -> its layout was readable at the last look
-    this.at = {}; // space -> its where() at the last look
+    this.at = {}; // space -> its place's key at the last look
     this.watching = new Map(); // local repos' pending folder watches
     // Spaces made while this runs wait (at most a moment) for their git, so a
     // worktree appears under its repo instead of jumping there.
@@ -147,36 +161,41 @@ export default class Spaces extends View {
     this.lastKey = {}; // space -> its key the last time its git was known
     this.readySince = {}; // machine -> since when its layout has been readable
     this.unplaced = false; // a space is waiting for its git before it's put in the folders
-    cx.spawn(async (cx) => {
-      for (;;) {
-        this.command(await nextCommand());
-        cx.notify();
-      }
-    });
     this.scroll = ScrollHandle.new(); // the list's position: the active space is brought into view through it
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
+    this.machinesLoaded = false; // `hc machine ls` has answered once
     try {
       this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
       if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting)) this.reconnecting = {};
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
-    this.refreshMachines(cx);
-    cx.timer.every(15000, cx => this.refreshMachines(cx));
     this.stackLists = {}; // machine ("" here) -> { ddev, compose, containers }: what runs there
     this.listAt = {}; // machine -> when they were last asked
     this.listing = new Set(); // machines being asked now
-    this.stackFiles = {}; // where() of a project folder -> { at, found }
+    this.stackFiles = {}; // the key of a project folder -> { at, found }
     this.finding = new Set(); // those being looked in now
     this.stackMap = {}; // space -> its stacks, as last drawn
     this.acting = {}; // stack id -> "starting" | "stopping", while that runs
     this.hot = null; // "<space>:<stack|dev>": the stack button the pointer is on
     this.hotFolder = null; // the folder whose header the pointer is on: its + shows
+    // Background work: not in a check, which would run `hc` for real and leave the host calls,
+    // timers and loop stranded. What the first draw needs is set above.
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      for (;;) {
+        this.command(await nextCommand());
+        cx.notify();
+      }
+    });
+    this.refreshMachines(cx);
+    // Only while the window shows (as sheet-side): a hidden window has nothing to draw.
+    cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
     this.pollStacks(cx, true);
     cx.timer.every(2000, (cx) => this.pollStacks(cx));
     // Refresh only when the refs could have changed (see `due`).
-    cx.timer.every(250, (cx) => this.checkNew(cx));
+    cx.timer.every(250, (cx) => { if (window()?.visible) this.checkNew(cx); });
   }
 
   checkNew(cx) {
@@ -193,9 +212,14 @@ export default class Spaces extends View {
   // a machine that is back, and repos in view whose fallback is due.
   due(now, sp, ps) {
     // Moved there: what it knew of that place may be old.
+    const { spaceByTab, locations } = spaceLocations(sp, ps);
     const at = {};
-    for (const s of sp) at[s.id] = where(s, ps);
-    const keys = new Set(Object.values(at).filter((k) => JSON.parse(k)[1]));
+    const keys = new Set();
+    for (const s of sp) {
+      const loc = locations.get(s.id);
+      at[s.id] = loc.key;
+      if (loc.cwd) keys.add(loc.key);
+    }
     for (const k of Object.keys(this.git)) if (!keys.has(k)) {
       delete this.git[k];
       delete this.checked[k];
@@ -209,13 +233,12 @@ export default class Spaces extends View {
     const due = new Set([...keys].filter((k) => !(k in this.git)));
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
     this.at = at;
-    const spaceOf = {};
-    for (const s of sp) for (const t of s.tabs ?? []) spaceOf[t.id] = s;
     const busy = {};
     for (const p of ps) {
-      if (!p.terminal || !spaceOf[p.tab]) continue;
+      const space = spaceByTab.get(p.tab);
+      if (!p.terminal || space === undefined) continue;
       busy[p.pane] = p.status === "working" || !(p.program?.shell || p.program?.agent);
-      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepo(at[spaceOf[p.tab].id], keys).forEach((k) => due.add(k));
+      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepo(at[space], keys).forEach((k) => due.add(k));
     }
     this.busy = busy;
     for (const m of machines()) {
@@ -238,21 +261,22 @@ export default class Spaces extends View {
     return [key, ...(repo ? [...keys].filter((k) => this.git[k]?.repo === repo) : [])];
   }
 
-  // A space's project folder: its repo's top, else where it is.
-  projectFolder(w, ps) {
-    return this.git[where(w, ps)]?.top ?? place(w, ps);
+  // A space's project folder: its repo's top, else where it is. `loc`: its spaceLocations() entry.
+  projectFolder(loc) {
+    return this.git[loc.key]?.top ?? loc.cwd;
   }
 
   // Asks each shown machine what runs there, and looks in project folders not looked in lately.
   // Only while Herdr is in front, unless `force` (at start, after a start or a stop).
   pollStacks(cx, force = false) {
     if (!force && !window()?.active) return;
-    const now = Date.now(), ps = panes(), on = new Set();
-    for (const s of spaces()) {
+    const now = Date.now(), sp = spaces(), on = new Set();
+    const { locations } = spaceLocations(sp, panes());
+    for (const s of sp) {
       const m = s.machine ?? null;
       if (!this.shown.has(s.id) || this.folded.has(m)) continue;
       on.add(m);
-      const folder = this.projectFolder(s, ps);
+      const folder = this.projectFolder(locations.get(s.id));
       if (!folder || stacks.tooWide(folder, m ? "/home" : home())) continue;
       const k = JSON.stringify([m, folder]);
       if (this.finding.has(k) || now - (this.stackFiles[k]?.at ?? 0) < STACK_FIND) continue;
@@ -312,13 +336,29 @@ export default class Spaces extends View {
 
   // A local space's project, for the app actions offered by its menu.
   project(w, g) {
-    const folder = g?.top ?? place(w, panes());
+    const folder = g?.top ?? spaceLocations([w], panes()).locations.get(w.id).cwd;
     return folder && !w.machine ? { path: folder, dir: true, on: null } : null;
   }
 
   refreshMachines(cx) {
     cx.spawn(async cx => {
-      try { const r = await hc(["machine", "ls", "--json"]); if (r.code === 0) this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); } catch {}
+      try {
+        const r = await hc(["machine", "ls", "--json"]);
+        if (r.code === 0) {
+          this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary);
+          this.machinesLoaded = true;
+          // Connected again (another copy or Herdr's own sidebar may have re-paired it): its
+          // reconnect record has served, unless a reconnect of this copy's is still running.
+          let repaired = false;
+          for (const machine of this.machines) {
+            if (machine.state !== "connected" || !Object.hasOwn(this.reconnecting, machine.name)) continue;
+            if (this.reconnecting[machine.name].busy) continue;
+            delete this.reconnecting[machine.name];
+            repaired = true;
+          }
+          if (repaired) localStorage.setItem("machines.reconnecting", JSON.stringify(this.reconnecting));
+        }
+      } catch {}
       cx.notify();
     });
   }
@@ -467,11 +507,12 @@ export default class Spaces extends View {
   }
 
   // What a space's place in the folders is remembered by: its repo, else its folder; nothing at home.
-  projectKey(w, ps) {
-    const k = where(w, ps);
+  // `loc`: its spaceLocations() entry.
+  projectKey(w, loc) {
+    const k = loc.key;
     const g = this.git[k];
     if (g) return `repo:${g.repo}`;
-    const dir = (place(w, ps) ?? "").replace(/\/+$/, "");
+    const dir = (loc.cwd ?? "").replace(/\/+$/, "");
     if (!dir || (!w.named && w.name === "~") || (!w.machine && dir === home().replace(/\/+$/, ""))) return null;
     return `dir:${k}`;
   }
@@ -485,18 +526,20 @@ export default class Spaces extends View {
   // spaces under it, [{ f, members }] for a folder. Brings the model up to date with the spaces there
   // are, and the real space order in line with it.
   arrange() {
-    const sp = spaces(), ps = panes(), now = Date.now();
-    const ready = (w) => this.shown.has(w.id) || where(w, ps) in this.git || now - (this.born[w.id] ??= now) > 1500;
+    const sp = spaces(), now = Date.now();
+    const { locations } = spaceLocations(sp, panes());
+    const loc = (w) => locations.get(w.id);
+    const ready = (w) => this.shown.has(w.id) || loc(w).key in this.git || now - (this.born[w.id] ??= now) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
-    const list = sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null }));
+    const list = sp.map((w, i) => ({ w, i, g: this.git[loc(w).key] ?? null }));
     const byId = new Map(list.map((r) => [r.w.id, r]));
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => Boolean(r.g?.linked && mains.has(r.g.repo));
     const keys = {};
-    for (const r of list) keys[r.w.id] = this.projectKey(r.w, ps);
+    for (const r of list) keys[r.w.id] = this.projectKey(r.w, loc(r.w));
     this.keys = keys;
     this.stackMap = {};
-    for (const r of list) this.stackMap[r.w.id] = this.stacksOf(r.w, r.g?.top ?? place(r.w, ps));
+    for (const r of list) this.stackMap[r.w.id] = this.stacksOf(r.w, r.g?.top ?? loc(r.w).cwd);
 
     const m = model.load();
     // New spaces, once their git is known (or isn't coming): next to their repo's space, else where
@@ -504,7 +547,7 @@ export default class Spaces extends View {
     this.unplaced = false;
     for (const r of list) {
       if (model.has(m, r.w.id)) continue;
-      if (!(where(r.w, ps) in this.git) && now - (this.born[r.w.id] ??= now) <= 1500) {
+      if (!(loc(r.w).key in this.git) && now - (this.born[r.w.id] ??= now) <= 1500) {
         this.unplaced = true;
         continue;
       }
@@ -515,7 +558,7 @@ export default class Spaces extends View {
     // seen while this runs counts: after a restart, spaces stay where they were left.
     const last = {};
     for (const r of list) {
-      const id = r.w.id, known = where(r.w, ps) in this.git, before = this.lastKey[id];
+      const id = r.w.id, known = loc(r.w).key in this.git, before = this.lastKey[id];
       last[id] = known ? keys[id] : before;
       if (!known || before === undefined || !keys[id] || keys[id] === before) continue;
       const f = model.folder(m, m.projects[keys[id]]);
@@ -526,7 +569,7 @@ export default class Spaces extends View {
     // (its folder becomes a repo).
     for (const f of model.folders(m)) for (const id of f.spaces) {
       const r = byId.get(id);
-      if (r && keys[id] && where(r.w, ps) in this.git) m.projects[keys[id]] ??= f.id;
+      if (r && keys[id] && loc(r.w).key in this.git) m.projects[keys[id]] ??= f.id;
     }
     // Closed spaces leave, once it's sure they're closed and not just unlisted while a layout loads.
     for (const k of machines()) {
@@ -719,7 +762,8 @@ export default class Spaces extends View {
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one. When the row is full, it
   // and the name both start from their text's width and give way in proportion.
-  gitTail(g, tree, name, t) {
+  // Its tooltip (as sheet-side's) says it all: the repo, the branch and how far ahead and behind.
+  gitTail(g, tree, name, t, id) {
     const raw = g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
@@ -732,17 +776,25 @@ export default class Spaces extends View {
     const repo = tree || same(g.name) ? "" : g.name;
     // Hide names: decided on the real names, drawn made up.
     const where = [repo && names.repo(repo), branch && names.branch(branch)].filter(Boolean).join(" \u00b7 ");
+    const counts = [g.ahead > 0 ? `\u2191${g.ahead}` : "", g.behind > 0 ? `\u2193${g.behind}` : ""].filter(Boolean).join(" ");
+    const full = [`${names.repo(g.name)} \u00b7 ${names.branch(raw)}`, counts].filter(Boolean).join(" ");
     return h_flex()
       .flex_auto()
       .min_w(where ? SIDE_MIN : 0)
-      .gap(5)
       .justify_end()
       .items_center()
       .text_size(11.5)
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
-      .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
+      // Only what is drawn carries the tooltip, not the empty room before it.
+      .when(Boolean(where || counts), (el) => el.child(h_flex()
+        .id(`git-${id}`)
+        .min_w(0)
+        .gap(5)
+        .items_center()
+        .tooltip(full)
+        .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
+        .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
+        .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)))));
   }
 
   // Where a drop would land: a line on a row's top or bottom edge.
@@ -842,7 +894,7 @@ export default class Spaces extends View {
       .px(8)
       .gap(9)
       .items_center()
-      .rounded(8)
+      .rounded(7)
       .text_color(active ? t.foreground : t.muted)
       .when(into, (el) => el.bg(t.selected))
       .when(!into, (el) => el.hover((s) => s.bg(t.hover)))
@@ -906,7 +958,7 @@ export default class Spaces extends View {
       .pl(8 + INDENT + 27)
       .pr(8)
       .items_center()
-      .rounded(8)
+      .rounded(7)
       .text_size(11.5)
       .text_color(t.dim)
       .when(aimed && o.pos === "into", (el) => el.bg(t.selected))
@@ -947,9 +999,8 @@ export default class Spaces extends View {
     const d = this.drag, o = this.over;
     const aimed = o?.on === "space" && o.id === at.node;
     const inset = at.folder ? INDENT : 0;
-    const colors = shared("space.colors") ?? {};
-    const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    const letters = lettersOn();
+    const fill = markFill(t, (shared("space.colors") ?? {})[w.id], letters);
     const own = this.stackMap[w.id] ?? [];
     const mine = agents().filter((a) => a.space === w.id);
     const sessions = mine.length;
@@ -957,6 +1008,9 @@ export default class Spaces extends View {
     const unread = shared("agents.unread") ?? {};
     const urgent = ["blocked", "done", "working"].find((st) => mine.some((a) => (a.status === "idle" && unread[a.address] ? "done" : a.status) === st)) ?? "idle";
     const label = names.space(w.name); // hide names
+    // With dots, a leading emoji is the mark and leaves the name (as sheet-side).
+    const emoji = !letters && !tree ? EMOJI.exec(label)?.[0] : null;
+    const text = emoji ? label.slice(emoji.length).trimStart() : label;
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -965,7 +1019,7 @@ export default class Spaces extends View {
       .h(rowHeight({ tree }))
       .flex_none()
       .justify_center()
-      .rounded(8)
+      .rounded(7)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(Boolean(o) && d?.kind === "space" && d.id === at.node, (el) => el.opacity(0.5))
@@ -999,22 +1053,37 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(div().relative().size(18).flex_none()
-            .child(h_flex().size_full().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(label)))
+          .when(!tree && letters, el => el.child(div().relative().size(18).flex_none()
+            .child(this.letterMark(label, fill))
             .when(sessions > 0, el => el.child(this.sessionBadge(sessions, urgent, on, t)))))
-          .when(Boolean(tree) && sessions > 0, el => el.child(this.sessionBadge(sessions, urgent, on, t, true)))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(label))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .when(!tree && !letters, el => el.child(this.dotMark(emoji, fill, sessions > 0 ? this.sessionBadge(sessions, urgent, on, t, "dot") : null)))
+          .when(Boolean(tree) && sessions > 0, el => el.child(this.sessionBadge(sessions, urgent, on, t, "inline")))
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(text))
+          .child(g ? this.gitTail(g, tree, w.name, t, w.id) : div().flex_1())
           // A dev container's stacks have a button of their own, after the project's.
           .when(own.some((s) => !s.dev), el => el.child(this.stackButton(w, own.filter((s) => !s.dev), t, "stack")))
           .when(own.some((s) => s.dev), el => el.child(this.stackButton(w, own.filter((s) => s.dev), t, "dev"))),
       );
   }
 
-  // How many agent sessions a space has, on its avatar's corner (`inline`: beside a worktree row's
-  // branch icon). The color is the space's most urgent agent's; idle is quiet.
-  // Top right, where a count goes. Its ring is cut out of the row's own color.
-  sessionBadge(n, status, selected, t, inline = false) {
+  // Space marks "letter": the colored square with the space's first letter, or its leading emoji.
+  letterMark(label, fill) {
+    return h_flex().size_full().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(label));
+  }
+
+  // Space marks "color": a 12 px dot (sheet-side draws 9; the owner wanted it bigger) in a 15 px slot, or the leading emoji in its place.
+  // `badge`: the agent count, set beside the dot's top right (see sessionBadge).
+  dotMark(emoji, fill, badge) {
+    return h_flex().relative().w(15).h(18).flex_none().items_center().justify_center()
+      .child(emoji ? div().text_size(13).child(emoji) : div().size(12).rounded(4).bg(fill))
+      .when(Boolean(badge), (el) => el.child(badge));
+  }
+
+  // How many agent sessions a space has. `at`: undefined on the letter's corner, "dot" beside the
+  // dot's top right, "inline" beside a worktree row's branch icon. The color is the space's most
+  // urgent agent's; idle is quiet. Top right, where a count goes. Its ring is cut out of the row's
+  // own color, so where it overlaps the mark it reads as set on it.
+  sessionBadge(n, status, selected, t, at) {
     const loud = status === "blocked" || status === "done" || status === "working";
     // On the avatar's corner only, clear of its letter and of the name 9 px to the right.
     const badge = h_flex().h(11).min_w(11).px(n > 9 ? 2 : 0).rounded(6)
@@ -1023,7 +1092,11 @@ export default class Spaces extends View {
       .items_center().justify_center()
       .text_size(8.5).font_semibold().text_color(loud ? t.chrome : t.foreground)
       .child(String(n));
-    return div().when(!inline, (el) => el.absolute().top(-5).right(-6)).when(inline, (el) => el.ml(-6))
+    // On the dot: its ring 2 px over the dot's right edge and raised above its top, so the dot
+    // stays whole enough to read and a single digit keeps clear of the name.
+    return div().when(!at, (el) => el.absolute().top(-5).right(-6))
+      .when(at === "dot", (el) => el.absolute().top(-4).left(9))
+      .when(at === "inline", (el) => el.ml(-6))
       .flex_none().child(cutout(badge, selected, t, 7));
   }
 
@@ -1071,7 +1144,13 @@ export default class Spaces extends View {
       .child(icon);
   }
 
-  compact({ w, i }, t) {
+  // A space on the rail: the same mark as the open list (the color dot a size up), so a folded
+  // space is still recognised, and its name in a tooltip (as sheet-side).
+  compact({ w }, t) {
+    const label = names.space(w.name); // hide names
+    const letters = lettersOn();
+    const fill = markFill(t, (shared("space.colors") ?? {})[w.id], letters);
+    const emoji = letters ? null : EMOJI.exec(label)?.[0];
     return railCell(h_flex()
       .id(`space-${w.id}`)
       .relative()
@@ -1083,14 +1162,58 @@ export default class Spaces extends View {
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
-      .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
-      .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .tooltip(label)
+      .child(letters ? div().size(18).flex_none().child(this.letterMark(label, fill))
+        : emoji ? div().text_size(14).child(emoji)
+        : div().size(14).rounded(5).bg(fill).opacity(w.active ? 1 : 0.75))
+      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+  }
+
+  // A color for each space that has none, the least used first. A space no longer listed loses its
+  // color only once every machine is known and connected and its layout readable: before that, a
+  // space may only be unlisted while its layout loads (as sheet-side).
+  assignColors(sp) {
+    const ms = machines();
+    const colors = { ...(shared("space.colors") ?? {}) };
+    let changed = false;
+    if (sp.length && this.machinesLoaded && ms.length && ms.every(m => m.layout === "ready")
+      && this.machines.every(m => m.state === "connected" && ms.some(slot => slot.name === m.name))) {
+      const ids = new Set(sp.map(p => p.id));
+      for (const id of Object.keys(colors)) {
+        if (ids.has(id)) continue;
+        delete colors[id];
+        changed = true;
+      }
+    }
+    const counts = new Map(PALETTE.map(([token]) => [token, 0]));
+    for (const color of Object.values(colors)) if (counts.has(color)) counts.set(color, counts.get(color) + 1);
+    for (const p of sp) {
+      // A space with a color keeps it, the one its menu's Color row chose too.
+      if (colors[p.id] || p.name === "~") continue;
+      let color = DEFAULT_COLOR;
+      for (const [token, count] of counts) if (count < counts.get(color)) color = token;
+      colors[p.id] = color;
+      counts.set(color, counts.get(color) + 1);
+      changed = true;
+    }
+    if (changed) setShared("space.colors", colors);
+  }
+
+  // A heading button, as sheet-side draws them.
+  button(t, id, glyph, label, action) {
+    return h_flex().id(id).size(26).flex_none().items_center().justify_center().rounded(7)
+      .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(label)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action)
+      .child(svg(`mods/workspace-chrome/${glyph}.svg`).size(15).flex_none());
   }
 
   render(cx) {
     if (this.other) return this.other.render();
+    // The tasks begun here first wait `cx.sleep(0)`: out of the draw, and still this sidebar. Not
+    // `await null`: that continuation waits in the job queue every mod shares and can run under
+    // another mod, which would then own what it makes (a localStorage write, a task).
     if (shared(model.CREATE)) cx.spawn(async cx => {
-      await null;
+      await cx.sleep(0);
       const request = shared(model.CREATE);
       if (!request) return;
       setShared(model.CREATE, null);
@@ -1098,8 +1221,8 @@ export default class Spaces extends View {
       if (f && Date.now() - request.at < 10000) this.newSpaceIn(f, cx);
     });
     // The menu left a project to open. Taken in a task: only one copy gets it.
-    if (opening.waiting()) cx.spawn(async () => {
-      await null;
+    if (opening.waiting()) cx.spawn(async (cx) => {
+      await cx.sleep(0);
       const r = opening.take();
       if (!r) return;
       const done = await external.open(r.app, r);
@@ -1107,7 +1230,7 @@ export default class Spaces extends View {
     });
     // The menu left a start or a stop, or a site to open.
     if (stacks.waiting()) cx.spawn(async (cx) => {
-      await null;
+      await cx.sleep(0);
       const r = stacks.take();
       if (!r) return;
       if (r.op === "site") {
@@ -1118,18 +1241,8 @@ export default class Spaces extends View {
     });
     const t = theme();
     const collapsed = narrow();
-    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
-    const ids = new Set(sp.map(p => p.id));
-    const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
-    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
-    for (const p of sp) {
-      if (kept[p.id] || p.name === "~") continue;
-      const uses = c => Object.values(kept).filter(v => v === c).length;
-      kept[p.id] = palette.reduce((best, c) => uses(c) < uses(best) ? c : best);
-      changed = true;
-    }
-    if (changed) setShared("space.colors", kept);
+    this.assignColors(sp);
     const list = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;
@@ -1138,16 +1251,16 @@ export default class Spaces extends View {
       this.revealedAt = this.activeAt;
       if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt);
     }
-    return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
-      .child(h_flex().id("spaces-head").h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
+    // Sheet-side's heading: "Spaces", then this mod's New folder, then New space.
+    return v_flex().size_full().min_h(0).text_size(13)
+      .child(h_flex().id("spaces-head").h(30).flex_none().mt(1).mx(collapsed ? 0 : 8).px(collapsed ? 0 : 8).items_center().justify_between()
+        .text_size(11.5).font_medium().text_color(t.dim)
         .on_mouse_down("right", () => this.menu("root"))
-        .when(collapsed, el => el.pl(0).pr(0).justify_center())
+        .when(collapsed, el => el.justify_center())
         .when(!collapsed, el => el.child(div().flex_1().child("Spaces"))
-          .child(div().id("folder-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .tooltip("New folder").on_click(() => naming({ title: "New folder", on: here() })).child(svg("mods/workspace-chrome/folder-plus.svg").size(14))))
-        .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
-          .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
-      .child(v_flex().id("spaces-list").flex_1().min_h(0).px(collapsed ? 0 : 8).pb(4).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
+          .child(this.button(t, "folder-new", "folder-plus", "New folder", () => naming({ title: "New folder", on: here() }))))
+        .child(this.button(t, "space-new", "plus", "New space", () => run("space.new"))))
+      .child(v_flex().id("spaces-list").flex_1().min_h(0).px(collapsed ? 0 : 8).pb(4).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
         .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
         // A drag ends where the button goes up, or when the pointer leaves the list: a release

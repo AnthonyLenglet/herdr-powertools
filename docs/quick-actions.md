@@ -2,7 +2,7 @@
 
 Press **Alt+Q** or click the terminal icon in the status bar to open the saved commands for your projects. The header identifies the checkout and machine. Select an action and press Enter or click **Run**. A foreground action opens a named terminal tab in the space and folder where you opened the picker. The output stays there after it finishes.
 
-![Project commands opened from the status bar](images/workspace-tools.webp)
+![Saved project commands in Quick Actions, with the recent workspaces menu and the Back and Forward arrows](images/workspace-tools.webp)
 
 ## A DDEV example
 

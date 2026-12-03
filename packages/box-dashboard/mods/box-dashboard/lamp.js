@@ -131,7 +131,7 @@ export class Lamp {
     if (!this.visible()) return div();
     const l = this.lamp();
     const tip = `${this.name()}: ${this.scrubTitle(l.text)}${l.unread ? ` · ${l.unread} unread ${l.unread === 1 ? "alert" : "alerts"}` : ""}. Click for the dashboard.`;
-    return h_flex().id("bd-lamp").size_full().items_center().justify_center().bg(t.chrome).border_t(1).border_color(t.border)
+    return h_flex().id("bd-lamp").size_full().items_center().justify_center().bg(t.chrome)
       .child(div().id("bd-lamp-open").relative().size(22).flex().items_center().justify_center().rounded(5).cursor_pointer()
         .hover((s) => s.bg(t.hover))
         .tooltip(tip)

@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex, InputState, TextareaState } from "gpui-base";
 import { appHome, checking, closeOverlay, pickFolder, props, readTextFile, settings, shared, setShared, theme, window, writeTextFile } from "herdr";
 import * as apps from "./apps.js";
-import { button, icon, input, row, toggle } from "./ui.js";
+import { button, caption, card, heading, icon, input, row, toggle } from "./ui.js";
 
 const FILE = "external-apps.json";
 const DIR = "quick-actions.scriptDir", TIMEOUT = "quick-actions.timeoutMin";
@@ -135,17 +135,20 @@ export default class PowerToolsSettings extends View {
     if (!this.doc) return div().text_size(13).child(`Check ${FILE} and reload it to edit the menu.`);
     const act = fn => this.busy ? null : fn;
     const disabled = apps.inactive(this.doc);
-    return v_flex().gap(4)
-      .child(div().text_size(13).text_color(t.dim).child("Choose which apps appear in the Open in menus in Files, Search and Spaces."))
-      .children(this.doc.apps.map((entry, i) => this.appRow(t, entry, i, true)))
-      .when(disabled.length > 0, el => el.child(div().pt(14).text_size(12).font_semibold().text_color(t.dim).child("AVAILABLE TO ENABLE"))
-        .children(disabled.map((entry, i) => this.appRow(t, entry, i, false))))
-      .child(h_flex().pt(12).gap(8).flex_wrap()
-        .child(button(t, "add-launcher", "Add launcher…", act(cx => this.edit(null, cx))))
-        .child(button(t, "restore-defaults", "Restore defaults…", act(cx => { this.reset = true; cx.notify(); }))))
-      .when(this.reset, el => el.child(row(t, "Restore the three built-in apps?", "This removes custom launchers from this configuration.",
-        h_flex().gap(5).child(button(t, "reset-confirm", "Restore", act(cx => this.save(cx, { ...this.doc, apps: [...apps.presetIds], disabledApps: [] }))))
-          .child(button(t, "reset-cancel", "Cancel", act(cx => { this.reset = false; cx.notify(); }))))));
+    const enabled = this.doc.apps.map((entry, i) => this.appRow(t, entry, i, true));
+    return v_flex().w_full().gap(26)
+      .child(v_flex().w_full().child(heading(t, "Open in menus"))
+        .child(card(t, enabled.length ? enabled : [row(t, "No apps", "The Open in menus show no apps.", div())]))
+        .child(caption(t, "Choose which apps appear in the Open in menus in Files, Search and Spaces.")))
+      .when(disabled.length > 0, el => el.child(v_flex().w_full().child(heading(t, "Available to enable"))
+        .child(card(t, disabled.map((entry, i) => this.appRow(t, entry, i, false))))))
+      .child(v_flex().w_full().gap(12)
+        .child(h_flex().gap(8).flex_wrap()
+          .child(button(t, "add-launcher", "Add launcher…", act(cx => this.edit(null, cx))))
+          .child(button(t, "restore-defaults", "Restore defaults…", act(cx => { this.reset = true; cx.notify(); }))))
+        .when(this.reset, el => el.child(card(t, [row(t, "Restore the three built-in apps?", "This removes custom launchers from this configuration.",
+          h_flex().gap(5).child(button(t, "reset-confirm", "Restore", act(cx => this.save(cx, { ...this.doc, apps: [...apps.presetIds], disabledApps: [] }))))
+            .child(button(t, "reset-cancel", "Cancel", act(cx => { this.reset = false; cx.notify(); }))))]))));
   }
 
   saveTimeout(cx) {
@@ -165,7 +168,7 @@ export default class PowerToolsSettings extends View {
 
   quick(t) {
     const dir = shared(DIR);
-    return v_flex().child(row(t, "Agent-written scripts", dir || DEFAULT_DIR,
+    return v_flex().w_full().child(card(t, [row(t, "Agent-written scripts", dir || DEFAULT_DIR,
       h_flex().gap(5).child(button(t, "pick-dir", "Choose folder…", cx => {
         cx.spawn(async cx => {
           try {
@@ -175,49 +178,53 @@ export default class PowerToolsSettings extends View {
           } catch (e) { this.quickError = message(e); }
           cx.notify();
         });
-      })).when(Boolean(dir), el => el.child(button(t, "default-dir", "Reset", () => setShared(DIR, null))))))
-      .child(row(t, "Background job timeout", "Minutes before Quick Actions stops a new background job. Default is 30.",
+      })).when(Boolean(dir), el => el.child(button(t, "default-dir", "Reset", () => setShared(DIR, null))))),
+      row(t, "Background job timeout", "Minutes before Quick Actions stops a new background job. Default is 30.",
         h_flex().gap(6).items_center().child(div().w(66).child(input(t, this.timeout)))
-          .child(button(t, "save-timeout", "Apply", cx => this.saveTimeout(cx)))))
-      .when(Boolean(this.quickError), el => el.child(div().pt(8).text_size(13).text_color(t.blocked).child(this.quickError)));
+          .child(button(t, "save-timeout", "Apply", cx => this.saveTimeout(cx))))]))
+      .when(Boolean(this.quickError), el => el.child(caption(t, this.quickError, t.blocked)));
   }
 
   usage(t) {
     const on = shared(COLLECT_DEVCONTAINERS) !== false;
-    return row(t, "Collect devcontainer usage",
+    return card(t, [row(t, "Collect devcontainer usage",
       "Use Docker to find Claude Code and Codex sessions on this computer and connected machines. Changes apply on the next Agent Usage refresh.",
       toggle(t, "collect-devcontainers", on ? "Turn off devcontainer usage collection" : "Turn on devcontainer usage collection", on,
-        () => setShared(COLLECT_DEVCONTAINERS, shared(COLLECT_DEVCONTAINERS) === false)));
+        () => setShared(COLLECT_DEVCONTAINERS, shared(COLLECT_DEVCONTAINERS) === false)))]);
   }
 
   render() {
     const t = theme();
-    const nav = v_flex().w(this.compact ? 48 : 206).h_full().flex_none().p(8).gap(3).border_r(1).border_color(t.border)
-      .when(!this.compact, el => el.child(div().px(8).pt(8).pb(12).text_size(16).font_semibold().whitespace_nowrap().child("Power Tools Settings")));
+    // Herdr 0.1.19's Settings: as tall as 620 px or 85% of the window, and a
+    // narrower navigation when the window is under 700 px.
+    const viewport = globalThis.window?.viewport_size?.() ?? { width: 880 / 0.85, height: 620 / 0.85 };
+    const zoom = settings()?.zoom || 1;
+    const compact = viewport.width / zoom < 700;
+    const nav = v_flex().min_h_full().p(10).gap(2)
+      .child(div().px(10).pt(6).pb(12).text_size(16).font_semibold().text_color(t.foreground).child("Power Tools Settings"));
     for (const [id, [label, glyph]] of Object.entries(sections)) {
       const on = id === this.section;
-      nav.child(h_flex().id("section-" + id).h(32).px(8).gap(9).rounded(7).items_center().cursor_pointer()
-        .when(on, el => el.bg(t.raised)).hover(s => s.bg(t.raised)).tooltip(label)
+      nav.child(h_flex().id("section-" + id).gap(10).px(10).py(7).items_center().rounded(7).cursor_pointer()
+        .bg(on ? t.raised : "#00000000").hover(s => s.bg(t.hover))
         .on_click((_e, cx) => { this.section = id; this.handle.focus(); cx.notify(); })
         .child(icon(glyph, 15).text_color(on ? t.accent : t.dim))
-        .when(!this.compact, el => el.child(div().text_size(13.5).text_color(on ? t.foreground : t.muted).child(label))));
+        .child(div().flex_1().min_w(0).text_size(13.5).text_color(on ? t.foreground : t.muted).child(label)));
     }
-    const body = v_flex().px(this.compact ? 12 : 24).py(20).gap(14)
+    const body = v_flex().px(compact ? 14 : 28).py(compact ? 16 : 22).gap(18)
       .child(h_flex().items_center().child(div().flex_1().text_size(21).font_semibold().child(sections[this.section][0]))
         .child(button(t, "close-settings", "Close settings", () => closeOverlay(this.overlay), "x")));
     if (this.section === "quick") body.child(this.quick(t));
     else if (this.section === "usage") body.child(this.usage(t));
     else {
-      if (this.error) body.child(row(t, "External apps could not be saved or loaded", this.error,
-        button(t, "reload-apps", "Reload", cx => this.load(cx))));
+      if (this.error) body.child(card(t, [row(t, "External apps could not be saved or loaded", this.error,
+        button(t, "reload-apps", "Reload", cx => this.load(cx)))]));
       body.child(this.external(t));
     }
-    return h_flex().id("powertools-settings").w_full().h(620).min_h(0).bg(t.popover).text_color(t.foreground).track_focus(this.handle)
+    return h_flex().id("powertools-settings").w_full().h(Math.max(1, Math.min(620, viewport.height * 0.85 / zoom - 2))).min_h(0)
+      .bg(t.popover).text_color(t.foreground).track_focus(this.handle)
       .on_key_down((e, cx) => { if (e.key === "escape") { cx.stop_propagation(); closeOverlay(this.overlay); } })
-      .on_size_change((size, cx) => {
-        const compact = size.width / (settings()?.zoom || 1) < 560;
-        if (compact !== this.compact) { this.compact = compact; cx.notify(); }
-      })
-      .child(nav).child(div().id("body-" + this.section + (this.form ? "-form" : "")).flex_1().min_w(0).h_full().overflow_y_scrollbar().child(body));
+      .child(div().id("nav").flex_none().w(compact ? 148 : 190).h_full().min_h(0).border_r(1).border_color(t.border)
+        .overflow_y_scrollbar().child(nav))
+      .child(div().id("body-" + this.section + (this.form ? "-form" : "")).flex_1().min_w(0).h_full().overflow_y_scrollbar().child(body));
   }
 }

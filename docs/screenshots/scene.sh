@@ -45,9 +45,8 @@ printf 'S1=%s\nT1=%s\nTERM1=%s\nS2=%s\nS3=%s\nS4=%s\nS5=%s\nS6=%s\n' "$S1" "$T1"
 req "$(folders_json)" 3
 h layout.hide '{"id":"panel"}'; h layout.resize '{"id":"sidebar","px":290}'
 h space.select "{\"id\":\"$S1\"}"; h tab.select '{"index":1}'; nap 2
-# The editor pane beside the agent's terminal: asked for a file first, then split in.
-stage "[{\"shared\":[\"file-editor.open\",{\"tab\":\"$T1\",\"path\":\"$R/packages/git-panel/mods/git-panel/git.js\",\"on\":null,\"select\":{\"line\":145,\"start\":2,\"end\":2},\"at\":\"now\"}]},{\"run\":[\"pane.split\",{\"direction\":\"right\",\"mod\":\"file-editor\",\"props\":{\"tab\":\"$T1\"}}]}]"
-nap 1; draw 8; h pane.focus "{\"terminal\":\"$TERM1\"}"; draw 2
+# The editor pane beside the agent's terminal.
+split_editor "$R/packages/git-panel/mods/git-panel/git.js" 145
 h window.minimize
 
 herdr-app ls | py -c '

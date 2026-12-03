@@ -41,6 +41,10 @@ export async function list(cwd, on, patterns = []) {
 
 export const key = (root, on) => `${on ?? ""}\n${root}`;
 
+// A path under an absolute folder: a root of `/` would give `//x` (Herdr's Files, 0.1.19).
+// The root keeps the terminal's spelling; only the one slash between is added.
+export const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
+
 // The files opened lately in a project, newest first.
 export function recent(project) {
   const kept = shared(RECENT)?.[project];

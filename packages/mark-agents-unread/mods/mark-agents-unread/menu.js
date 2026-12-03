@@ -3,18 +3,21 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, run, props, closeOverlay, theme, keys } from "herdr";
+import { agents, run, props, closeOverlay, theme, keys, window } from "herdr";
 import { marked, mark, unmark } from "./unread.js";
+import { formatShortcut } from "./shortcut.js";
+import * as pins from "./pins.js";
 
 const MOD = "mark-agents-unread";
 
-// The key bound to a command, for the hint on the right.
+// The key bound to a command, for the hint on the right, written as Herdr's menus write it.
 function shortcut(name) {
-  return keys().find((b) => b.action === name)?.keys ?? "";
+  return formatShortcut(keys().find((b) => b.action === name)?.keys, window()?.platform === "macos");
 }
 
 function rows(address) {
-  const a = agents().find((a) => a.address === address);
+  // Drawn as the list draws it: a pin just asked for shows at once (pins.js).
+  const a = pins.drawn(agents().filter((a) => a.address === address))[0];
   if (!a) return [];
   const unread = marked(address);
   // The toggle key acts on the agent being looked at: its hint belongs on that row only.
@@ -22,7 +25,7 @@ function rows(address) {
   return [
     ...(unread ? [{ label: "Mark as read", icon: `mods/${MOD}/read.svg`, hint, act: () => unmark(address) }]
       : a.status === "idle" ? [{ label: "Mark as unread", icon: `mods/${MOD}/unread.svg`, hint, act: () => mark(address) }] : []),
-    { label: a.pinned ? "Unpin" : "Pin to the top", icon: `mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`, act: () => run("terminal.pin", { terminal: address, pinned: !a.pinned }) },
+    { label: a.pinned ? "Unpin" : "Pin to the top", icon: `mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`, act: () => pins.toggle(a) },
     ...(!a.pinned && a.status === "idle" && !unread && a.pane ? [{ label: "Close", icon: "mods/pane/close.svg", act: () => run("pane.close", { pane: a.pane }) }] : []),
   ];
 }

@@ -14,7 +14,7 @@ The folder’s + and **New space here** both unfold the folder, create a space o
 
 Drag spaces into, out of or between folders on their machine. Drag headers to reorder folders. Click a header to fold it or its hover + to start a space there. Folder and space menus offer the same filing actions. Removing a folder puts its spaces back at the root. A new space on an already filed project joins that folder. Click a container button to start or stop the associated stack.
 
-The space menu opens the local project folder in a configured external app and offers **Open site**, **Open Mailpit** and **Open Adminer** for running local DDEV projects. Open each reported URL in the default browser. Show Adminer only when its service is running and advertises a URL.
+The space menu opens the local project folder in a configured external app and offers **Open site**, **Open Mailpit** and **Open Adminer** for running local DDEV projects. Open each reported URL in the default browser. Show Adminer only when its service is running and advertises a URL. Its **Color** row opens six swatches (Herdr's palette, Left, Right and Enter too) and stores the choice in shared `space.colors`, which the automatic colors keep. Hovering a row's branch text shows the repo, branch and ahead/behind in full.
 
 ## Built from
 

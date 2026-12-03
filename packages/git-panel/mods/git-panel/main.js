@@ -129,6 +129,23 @@ function visible() {
   return walk(layout(), true) !== false;
 }
 
+// Whether this mod's block in the layout is inside the `sheet`, where Herdr 0.1.19 draws its own
+// Changes bare (`props: { bare: true }`). This one takes no new props: views with the same props
+// share `localStorage`, and the commit drafts are kept there. One walk a draw, from `render()`.
+function inSheet() {
+  const walk = (node, inside) => {
+    if (!node || typeof node !== "object") return null;
+    const here = inside || node.id === "sheet";
+    if (node.content?.mod === MOD) return here;
+    for (const child of node.children ?? []) {
+      const found = walk(child, here);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return walk(layout(), false) === true;
+}
+
 export default class GitPanel extends View {
   init(_props, cx) {
     // Opened by itself as a popup or a dialog: the menu, the name prompt, the question.
@@ -261,8 +278,12 @@ export default class GitPanel extends View {
 
   // A task begun while the panel is drawn. Its first step would run inside the draw itself,
   // where asking for another draw is refused, and that ends the task: so it waits one step.
+  // A sleep, not `await null`: that continuation waits in the job queue every mod shares and
+  // can run under another mod, which would then own what it makes. A sleep resumes as this one.
+  // Not in a check: it ends before the sleep does, and would warn of a stranded task.
   after(cx, body) {
-    cx.spawn(async (cx) => { await null; await body(cx); });
+    if (checking()) return;
+    cx.spawn(async (cx) => { await cx.sleep(0); await body(cx); });
   }
 
   tick(cx) {
@@ -970,10 +991,11 @@ export default class GitPanel extends View {
     const tab = (view, label) => div().id(`git-view-${view}`).px(9).h(22).flex().items_center().rounded(6).text_size(11.5).cursor_pointer()
       .when(this.view === view, (e) => e.bg(t.selected).text_color(t.foreground)).when(this.view !== view, (e) => e.text_color(t.muted).hover((s) => s.text_color(t.foreground)))
       .on_click((_e, cx) => { this.setView(view); cx.notify(); }).child(label);
-    return v_flex().flex_none().border_b(1).border_color(t.border)
-      .child(h_flex().id("git-head").h(42).px(14).gap(6).items_center()
+    const bare = this.bare;
+    return v_flex().flex_none().when(!bare, (e) => e.border_b(1).border_color(t.border))
+      .child(h_flex().id("git-head").h(bare ? 32 : 42).px(14).gap(6).items_center()
         .on_mouse_down("right", () => this.menu({ kind: "repo", name }))
-        .child(div().font_semibold().child("Git Panel"))
+        .child((bare ? div().font_medium() : div().font_semibold()).child("Git Panel"))
         .child(many
           ? h_flex().id("git-repo").flex_shrink(1).min_w(0).h(24).px(6).gap(3).items_center().rounded(6).text_size(11.5).text_color(t.muted).cursor_pointer().tooltip(`${repos.length} repositories here: choose which one to show`)
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -1313,7 +1335,12 @@ export default class GitPanel extends View {
     // The size comes in the window's pixels: at a zoom, more of them than the panel's own.
     const zoom = Number(settings()?.zoom) || 1, tall = (this.size?.height ?? 700) / zoom;
     const lower = this.lower(tall);
-    const el = v_flex().id("git-panel").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(12.5)
+    // Bare in the sheet, as Herdr's own Changes: no frame of its own, a 32 px header with no
+    // line. A window (`props().overlay`, a pinned folder) is never in the sheet; `props().bare`
+    // says so outright.
+    const p = props(), bare = this.bare = p?.bare === true || (!p?.overlay && !this.pin && inSheet());
+    const el = v_flex().id("git-panel").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(12.5)
+      .when(!bare, (e) => e.rounded(10).bg(t.background).border_1().border_color(t.border))
       .track_focus(this.handle)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
       .on_key_down((e, cx) => {

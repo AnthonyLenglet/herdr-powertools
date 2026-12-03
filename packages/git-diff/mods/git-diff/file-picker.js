@@ -53,7 +53,7 @@ export default class FilePicker {
   }
 
   render(cx) {
-    if (bound !== JSON.stringify(keys())) cx.spawn(async (cx) => { await null; bind(cx); });
+    if (bound !== JSON.stringify(keys())) cx.spawn(async (cx) => { await cx.sleep(0); bind(cx); });
     const t = theme(), rows = this.rows, at = this.at;
     return v_flex().id("git-diff-file-picker").key_context("GitDiffFilePicker").size_full().min_h(0).items_stretch().p(14).gap(8).bg(t.popover).text_color(t.foreground)
       .child(div().font_semibold().child("Changed files"))

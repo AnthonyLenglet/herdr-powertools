@@ -29,7 +29,7 @@ Each feature has a page with everything it does: every key, limit and edge case.
 | [Spotify Mini](docs/spotify-mini.md) | Control the Mac's Spotify player, open a song to save it and open pinned playlists | `spotify-mini` |
 | [Go to File](docs/go-to-file.md) | Any file of the project, by some of its name | `go-to-file` |
 | [File Explorer](docs/file-actions.md) | The Files panel with icons, change marks, drag and drop and search shortcuts | `file-explorer` |
-| [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `toast-names` |
+| [Hide Names](docs/hide-names.md) | Made-up names around the content, for a screenshot or a screen share | `hide-names`, `tabs-names`, `pane-names`, `side-names`, `toast-names` |
 
 The `herdr-powertools` layout puts Editor, Files, Search and Git together on the tab bar and shows all of the above, with the panes you're not in faded and the dividers lit on hover. The repository also includes my key bindings and settings, notes for coding agents, and the [scripts that take these pictures](docs/screenshots/README.md).
 
@@ -147,7 +147,7 @@ See each space’s branch, agents and containers. Drag a space into a folder and
 
 Use the status bar arrows, <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> or a mouse side button over a terminal to return to the tab, pane and side panel you left, even after a restart. Right-click either arrow to jump to a recent workspace. **Quick Actions** opens with <kbd>Alt</kbd>+<kbd>Q</kbd> or the adjacent status button. Save a project command once and run it in a new terminal tab on that project’s machine.
 
-![Saved DDEV commands, the recent workspaces menu and the status bar arrows](docs/images/workspace-tools.webp)
+![Quick Actions with saved DDEV commands, the recent workspaces menu, and the Back and Forward arrows in the status row](docs/images/workspace-tools.webp)
 
 [Back and Forward](docs/back-forward.md) · [Quick Actions](docs/quick-actions.md)
 
@@ -155,7 +155,7 @@ Use the status bar arrows, <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>�
 
 The status equalizer moves while Spotify plays. Pause keeps the song, artist and controls in place. Long names scroll. **Ctrl+Cmd+P** plays or pauses from a terminal, and **Ctrl+Cmd+M** opens the player with artwork, volume and pinned playlists. Works with the Spotify desktop app on macOS and a Free account. [Spotify Mini controls and setup](docs/spotify-mini.md)
 
-![Spotify Mini with pinned playlists and the status-bar controls](docs/images/spotify-mini.webp)
+![Spotify Mini with pinned playlists, and its controls in the status row while playing and paused](docs/images/spotify-mini.webp)
 
 ## The same everywhere
 
@@ -234,7 +234,7 @@ Open **Packages** and choose **Update all** to update installed mods and layouts
 
 ### Dependencies and layout placement
 
-- The collection was built against Herdr 0.1.18.
+- The collection was built against Herdr 0.1.20. The layout needs 0.1.19 or later (its options and the program-colored tabs and pane headers).
 - `file-explorer`, `project-search`, `go-to-file`, `editor-links` and `git-panel` open files in `file-editor`. `git-panel` needs `git-diff`, which is what a click on a file opens.
 - `project-search` and `go-to-file` need [ripgrep](https://github.com/BurntSushi/ripgrep) (`brew install ripgrep`), also on another machine whose project is searched. `agent-usage` needs `node`. The Git panel's GitHub marks need [`gh`](https://cli.github.com), and its message writer `claude` or `codex`.
 - `editor-links` is turned on by the layout's `"link_handlers": ["editor-links"]` (Herdr adds it to a layout of your own the first time it sees the mod).

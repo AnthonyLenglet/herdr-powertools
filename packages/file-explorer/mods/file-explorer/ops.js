@@ -25,6 +25,8 @@ const KEY = "file-explorer.request";
 const FRESH = 10000;
 
 export const join = (dir, name) => (dir ? `${dir}/${name}` : name);
+// A path under an absolute folder: a root of `/` would give `//x` (Herdr's Files, 0.1.19).
+export const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 export const parent = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 export const base = (path) => path.slice(path.lastIndexOf("/") + 1);
 export const within = (path, dir) => path === dir || path.startsWith(`${dir}/`);
@@ -139,7 +141,7 @@ export async function clipboardFiles() {
 export async function perform(r) {
   try {
     if (r.op === "open") return await external.open(r.app, r);
-    const abs = (path) => `${r.root}/${path}`;
+    const abs = (path) => under(r.root, path);
     const taken = (path) => ({ error: `“${base(path)}” already exists in ${parent(path) || "the top folder"}` });
     if (r.op === "move") {
       const recase = r.from !== r.to && r.from.toLowerCase() === r.to.toLowerCase() && parent(r.from) === parent(r.to);

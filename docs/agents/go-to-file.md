@@ -23,6 +23,7 @@ Go to a file of the project by its name, in a popup like Herdr's own "Go to…" 
 - A word typed is only ever an argument of the script, as a pattern in which every character but a plain letter or digit is named by its number (`match.pattern()`): nothing typed means anything to ripgrep or to the shell.
 - ripgrep is given the folder to list (`./`), and `-` where it reads the pipe.
 - The project's folder is spelled as the terminal spells its own (`read()`), not as git does behind a link: the editor and the Files panel know a file by that path.
+- A file's absolute path is `ops.under(root, path)`, Herdr 0.1.19's join from its Files, and the editor's file is under the root when it starts with `ops.under(root, "")`: a root of `/` gave `//x`, which no editor or Files row knows. Build new paths with it too.
 - The same files as the Search panel searches: all but what git ignores and git's own folder, dotfiles too.
 - A word matches a path whenever its letters are there in order (the weakest of the four ways in `score()`). `rank()` stands on that: it only looks at the lines that have them. A new way to match must not find a path that way doesn't.
 - Up and Down are commands, in `mod:go-to-file > Input` (installed by `fieldkeys.js`): the field binds those keys and passes nothing on. Enter is the field's `submit`, and reaches `on_key_down` too: so `pick()` runs once (`gone`), and the keys in `on_key_down` count only while the popup itself has the keyboard. Escape is Herdr's, which closes the top popup.

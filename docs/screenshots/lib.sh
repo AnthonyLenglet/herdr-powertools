@@ -94,6 +94,16 @@ open_file() {
   req "[{\"shared\":[\"file-editor.open\",{\"tab\":\"$T1\",\"path\":\"$1\",\"on\":null$at,\"at\":\"now\"}]}]" 6
 }
 
+# split_editor <path> [line]: the editor pane beside the first tab's terminal, on a file: asked for
+# the file first, then split in. Closing an editor's last file closes its pane, so a step that
+# closes them all calls this to put the pane back.
+split_editor() {
+  local at=""; [ -n "${2:-}" ] && at=",\"select\":{\"line\":$2,\"start\":2,\"end\":2}"
+  h pane.focus "{\"terminal\":\"$TERM1\"}"
+  stage "[{\"shared\":[\"file-editor.open\",{\"tab\":\"$T1\",\"path\":\"$1\",\"on\":null$at,\"at\":\"now\"}]},{\"run\":[\"pane.split\",{\"direction\":\"right\",\"mod\":\"file-editor\",\"props\":{\"tab\":\"$T1\"}}]}]"
+  nap 1; draw 8; h pane.focus "{\"terminal\":\"$TERM1\"}"; draw 2
+}
+
 # The folders of the sidebar, and no agent marked unread.
 folders_json() {
   py - "$S1" "$S2" "$S3" "$S4" "$S5" "$S6" <<'P'

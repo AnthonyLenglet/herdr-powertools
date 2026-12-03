@@ -79,6 +79,24 @@ function findBlock(node, id) {
   return null;
 }
 
+// Whether the panel's block in the layout (this mod's, not the keys-only one) is inside the
+// `sheet`, where Herdr 0.1.19 draws its own Files and Changes bare (`props: { bare: true }`).
+// This one takes no new props: views with the same props share `localStorage`. One walk of the
+// layout a draw, and only from `render()`.
+function inSheet() {
+  const walk = (node, inside) => {
+    if (!node || typeof node !== "object") return null;
+    const here = inside || node.id === "sheet";
+    if (node.content?.mod === MOD && !node.content.props?.keys) return here;
+    for (const child of node.children ?? []) {
+      const found = walk(child, here);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return walk(layout(), false) === true;
+}
+
 export default class ProjectSearch extends View {
   init(_props, cx) {
     const p = props();
@@ -94,11 +112,13 @@ export default class ProjectSearch extends View {
     // The copy that only listens for the key (see the header).
     if (p?.keys) {
       this.keysOnly = true;
+      // Not in a check: the loop would be left stranded, and the shared state written.
+      if (checking()) return;
       cx.spawn(async cx => {
         // Herdr's tab bar remembers which panel each space shows, among the ones listed in
         // its own shared state: listed there, Search is still shown on coming back to a space.
         const listed = shared(PANELS);
-        if (!checking() && p.show?.child && Array.isArray(listed) && !listed.includes(p.show.child)) setShared(PANELS, [...listed, p.show.child]);
+        if (p.show?.child && Array.isArray(listed) && !listed.includes(p.show.child)) setShared(PANELS, [...listed, p.show.child]);
         for (;;) {
           const name = await nextCommand();
           if (name === "open") this.summon(p.show);
@@ -153,6 +173,8 @@ export default class ProjectSearch extends View {
     this.undos = new Map(); // one per machine and project, within a single memory budget
     this.seen = 0; // the last ask taken
     this.pending = null; // an ask that waits for the project to be known
+    // Not in a check: the loop would be left stranded.
+    if (checking()) return;
     cx.spawn(async (cx) => {
       for (;;) { const command = await nextCommand(); this.command(command, cx); cx.notify(); }
     });
@@ -197,9 +219,11 @@ export default class ProjectSearch extends View {
 
   // A task begun while the panel is drawn. Its first step would run inside the draw itself,
   // where asking for another draw (`cx.notify()`) is refused, and that ends the task: so it
-  // waits one step, and runs once the draw is over.
+  // waits one step, and runs once the draw is over. A sleep, not `await null`: that continuation
+  // waits in the job queue every mod shares and can run under another mod, which would then own
+  // what it makes (a localStorage write, a timer). A sleep resumes as this panel.
   after(cx, body) {
-    cx.spawn(async (cx) => { await null; await body(cx); });
+    cx.spawn(async (cx) => { await cx.sleep(0); await body(cx); });
   }
 
   inputs() {
@@ -305,7 +329,8 @@ export default class ProjectSearch extends View {
     if (typeof a.query === "string" && a.query) { this.query.set_value(a.query); any = true; }
     if (typeof a.to === "string") { this.to.set_value(a.to); this.opt.replacing = true; any = true; }
     if (typeof a.folder === "string" && c && (a.on ?? null) === c.on) {
-      const under = a.folder === c.root ? "" : a.folder.startsWith(`${c.root}/`) ? a.folder.slice(c.root.length + 1) : null;
+      const top = ops.under(c.root, "");
+      const under = a.folder === c.root ? "" : a.folder.startsWith(top) ? a.folder.slice(top.length) : null;
       if (under !== null) {
         this.include.set_value(under ? `./${search.literal(under)}` : "");
         this.opt.details = true;
@@ -484,7 +509,7 @@ export default class ProjectSearch extends View {
     this.cursor = m ? m.id : fileKey(f.path);
     this.remember();
     const select = m ? { line: m.line, start: Math.max(0, m.start), end: Math.max(0, m.end) } : null;
-    setShared(`${EDITOR}.open`, { tab, path: `${r.root}/${f.path}`, on: r.on ?? null, at: Date.now(), select });
+    setShared(`${EDITOR}.open`, { tab, path: ops.under(r.root, f.path), on: r.on ?? null, at: Date.now(), select });
     if (editor) run("pane.focus", { pane: editor.pane });
     else run("pane.split", { pane: beside.pane, direction: "right", mod: EDITOR, props: { tab } });
   }
@@ -643,7 +668,7 @@ export default class ProjectSearch extends View {
     else if (q.op === "replace") this.replace(f.path, m?.id ?? null, cx);
     else if (q.op === "app" && q.root === r.root && !q.on && !r.on) cx.spawn(async () => {
       const done = await external.open(q.app, {
-        path: `${r.root}/${f.path}`, repo: r.repo ? r.root : null, on: r.on,
+        path: ops.under(r.root, f.path), repo: r.repo ? r.root : null, on: r.on,
         line: m?.line, column: m ? Math.max(0, m.start) + 1 : null,
       });
       if (done.error) notify({ title: done.title, body: done.error, level: "error" });
@@ -809,7 +834,7 @@ export default class ProjectSearch extends View {
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((st) => st.bg(t.hover)))
       // Herdr's file drag: the name follows the pointer, and a terminal takes it as a path.
-      .drag_paths([`${s.root}/${f.path}`], { on: s.on })
+      .drag_paths([ops.under(s.root, f.path)], { on: s.on })
       .on_hover((hovered, cx) => {
         if (hovered ? this.hot === key : this.hot !== key) return;
         this.hot = hovered ? key : null;
@@ -880,12 +905,19 @@ export default class ProjectSearch extends View {
     if (ops.waiting(this.panelId)) this.after(cx, async (cx) => { const q = ops.take(this.panelId); if (q) this.act(q, cx); cx.notify(); });
     const t = theme(), r = this.result, c = this.ctx;
     const all = Boolean(r?.files.length) && r.files.every((f) => this.folded.has(f.path));
-    return v_flex().id("project-search").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+    // Bare in the sheet, as Herdr's own Files and Changes: no frame of its own, a 32 px header
+    // with no line. A window (`props().overlay`, a pinned folder) is never in the sheet;
+    // `props().bare` says so outright.
+    const p = props(), bare = p?.bare === true || (!p?.overlay && !this.fixed && inSheet());
+    return v_flex().id("project-search").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .when(!bare, (el) => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx))
-      .child(h_flex().id("ps-head").h(42).flex_none().pl(14).pr(8).gap(2).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("Search"))
-        .child(div().flex_1().min_w(0).truncate().text_right().pr(6).text_size(12).text_color(t.dim).child(c ? `${c.on ? `${c.on}: ` : ""}${c.name}` : ""))
+      .child(h_flex().id("ps-head").h(bare ? 32 : 42).flex_none().pl(14).pr(8).gap(2).items_center()
+        .when(bare, (el) => el.text_size(12.5))
+        .when(!bare, (el) => el.border_b(1).border_color(t.border))
+        .child((bare ? div().font_medium() : div().font_semibold()).child("Search"))
+        .child(div().flex_1().min_w(0).truncate().text_right().pr(6).text_size(bare ? 12.5 : 12).text_color(t.dim).child(c ? `${c.on ? `${c.on}: ` : ""}${c.name}` : ""))
         .child(this.icon(t, "ps-refresh", ICON.refresh, "Search again", (cx) => this.go(cx), { off: !this.query.value() || !c }))
         .child(this.icon(t, "ps-fold", all ? ICON.expand : ICON.collapse, all ? "Expand all" : "Collapse all", () => {
           this.folded = all ? new Set() : new Set(r.files.map((f) => f.path));

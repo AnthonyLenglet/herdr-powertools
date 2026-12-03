@@ -26,6 +26,11 @@
 //
 // render() only reads what those made: nothing is added up while drawing, and every shape is
 // made in a task (build()).
+//
+// A task waits with `cx.sleep(0)`, its own cx's, never `await null`: that continuation waits in
+// the job queue every mod shares, and one queued in a draw can run under another mod. What it
+// then made (build()'s shapes) would be that mod's, and released when it reloads. A sleep
+// resumes as this view, out of the draw, so the cx.notify() that follows is not refused.
 
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -351,7 +356,7 @@ export default class Usage extends View {
         let doc = null, error = a.error ?? null;
         if (!error && a.r.code !== 0) error = (a.r.stderr || `exit code ${a.r.code}`).trim().split("\n")[0];
         if (!error) { try { doc = JSON.parse(a.r.stdout); } catch (e) { error = `unreadable answer: ${e.message}`; } }
-        await null;
+        await cx.sleep(0);
         if (doc) docs.push({ machine: a.machine, doc });
         if (a.machine === null) { if (error) failed = error; }
         else status.push({ name: a.machine, ok: Boolean(doc), error });
@@ -360,13 +365,13 @@ export default class Usage extends View {
       const tParse = Date.now();
       const now = Date.now();
       const data = prepare(docs, now);
-      await null;
+      await cx.sleep(0);
       // One view per agent with a weekly limit; the colors are claimed by the limit most in
       // danger first, then by the others' top projects: those that ate a point or more of it
       // (a limit at 1% would otherwise take colors from the range's biggest projects).
       const weeks = { claude: weekView(data, now, "claude") };
       if (data.codex) weeks.codex = weekView(data, now, "codex");
-      await null;
+      await cx.sleep(0);
       const order = byDanger(Object.values(weeks).map((w) => ({ w, block: w.none ? null : limitBlock(w.pct, w.end, WEEK_MS, now) })));
       const claims = [];
       for (const { w } of order) {
@@ -374,7 +379,7 @@ export default class Usage extends View {
         for (const k of tops) if (!claims.includes(k) && claims.length < COLORS) claims.push(k);
       }
       const ranges = {};
-      for (const r of RANGES) { ranges[r.id] = rangeView(data, r.id, null, now, claims); await null; }
+      for (const r of RANGES) { ranges[r.id] = rangeView(data, r.id, null, now, claims); await cx.sleep(0); }
       const year = yearView(data, now);
       const tReduce = Date.now();
       // The projects any part names, and nothing of the rows: the snapshot stays small.
@@ -428,7 +433,7 @@ export default class Usage extends View {
       this.pending.add(k);
       const { range, filter, data } = this;
       cx.spawn(async (cx) => {
-        await null;
+        await cx.sleep(0);
         if (data !== this.data) return;
         this.cache.set(k, rangeView(data, range, filter, data.now, this.snap.claims ?? []));
         this.pending.delete(k);
@@ -448,7 +453,7 @@ export default class Usage extends View {
     if (sig === this.linkSig || !this.snap) return;
     this.linkSig = sig;
     cx.spawn(async (cx) => {
-      await null;
+      await cx.sleep(0);
       if (sig !== this.linkSig) return;
       const tabSpace = new Map();
       for (const s of sp) for (const t of s.tabs) tabSpace.set(t.id, s);
@@ -897,11 +902,11 @@ export default class Usage extends View {
     this.wanted.clear();
     this.building = true;
     cx.spawn(async (cx) => {
-      await null;
+      await cx.sleep(0);
       try {
         for (const [k, f] of jobs) {
           if (!this.shapes.has(k)) this.shapes.set(k, f());
-          await null;
+          await cx.sleep(0);
         }
         if (this.shapes.size > 600) this.shapes.clear();
       } finally {

@@ -58,11 +58,10 @@ export default class GoToFile extends View {
     // Up and Down in the field (keys.json, `mod:go-to-file > Input`): see fieldkeys.js.
     fieldKeys.bind("go-to-file", cx);
     if (typeof p.query === "string") this.input.set_value(p.query);
-    if (!this.pin) {
-      this.input.focus();
-      cx.timer.after(REFOCUS, () => this.input.focus());
-    }
+    if (!this.pin) this.input.focus();
     if (checking()) return;
+    // The field may not be drawn yet when the popup opens: it is given the keyboard again.
+    if (!this.pin) cx.timer.after(REFOCUS, () => this.input.focus());
     this.from = this.where();
     cx.spawn(async (cx) => {
       for (;;) {
@@ -110,7 +109,8 @@ export default class GoToFile extends View {
         this.ix = this.pool = match.index(got.paths);
         // The file the editor shows, as the list names it.
         const file = this.from.file;
-        this.current = file?.startsWith(`${got.root}/`) ? file.slice(got.root.length + 1) : null;
+        const top = ops.under(got.root, "");
+        this.current = file?.startsWith(top) ? file.slice(top.length) : null;
         this.show();
         // Typed while the files were read.
         if (this.cut && match.parse(this.input.value()).terms.length) this.ask(cx);
@@ -202,7 +202,7 @@ export default class GoToFile extends View {
     this.close();
     ops.remember(this.project, r.path);
     setShared(`${EDITOR}.open`, {
-      tab, path: `${this.root}/${r.path}`, on: this.on ?? null, at: Date.now(),
+      tab, path: ops.under(this.root, r.path), on: this.on ?? null, at: Date.now(),
       select: q.line ? { line: q.line, start: column, end: column } : null,
     });
     if (editor) run("pane.focus", { pane: editor.pane });

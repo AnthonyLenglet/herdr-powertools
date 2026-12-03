@@ -2,7 +2,7 @@
 
 Control the Spotify desktop app on the Mac running Herdr, including from a space on another machine. Spotify Free works. Your sign-in stays in Spotify.
 
-![Stargazer by Bird of Prey in Spotify Mini, with the full status bar paused and playing](images/spotify-mini.webp)
+![Stargazer by Bird of Prey in Spotify Mini, with its controls in the status row paused and playing](images/spotify-mini.webp)
 
 The preview shows the 5:34 version from *Stray Feathers*. [Listen to Stargazer on Spotify](https://open.spotify.com/track/1gWKIOySPIvxvV3GwGA5Rf)
 

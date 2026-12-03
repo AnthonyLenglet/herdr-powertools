@@ -43,7 +43,6 @@ s_guides() {
     return
   fi
   zoom 1.6; h layout.hide '{"id":"sidebar"}'; h layout.hide '{"id":"panel"}'
-  h file-editor.close-all
   local example="$D/fieldnotes/examples"
   mkdir -p "$example/client" "$example/server"
   printf '%s\n' 'export const rules = [];' > "$example/client/rules.js"
@@ -51,9 +50,13 @@ s_guides() {
     '\t\tif (rule.required) {' \
     '\t\t\tconst message = "The project must include a description before this rule can be enabled for everyone in the workspace."; ' \
     '\t\t\tproject.report(rule, message);' '\t\t}' '\t}' '}' > "$example/server/rules.js"
-  open_file "$example/client/rules.js"; open_file "$example/server/rules.js"
+  # Closing every file closes the editor's pane too: it is split in again on the first file.
+  h file-editor.close-all; nap 1.5; draw 3
+  split_editor "$example/client/rules.js"; open_file "$example/server/rules.js"
   shot editor-guides
-  h file-editor.close-all
+  # Back as the scene left it: the editor on git.js.
+  h file-editor.close-all; nap 1.5; draw 3
+  split_editor "$R/packages/git-panel/mods/git-panel/git.js" 145
 }
 
 # Reveal the editor file and show its menu.
@@ -165,7 +168,9 @@ s_tools() {
   req "[{\"overlay\":{\"mod\":\"back-and-forward\",\"kind\":\"popup\",\"at\":{\"x\":1000,\"y\":700},\"width\":260,\"props\":{\"recent\":[\"$S3\",\"$S1\",\"$S2\"]}}}]" 3
   shot recent-workspaces
   h overlay.close
-  h mod.open '{"name":"quick-actions"}'; draw 6; shot quick-actions
+  # Opened as a key opens it: through the stage mod's openOverlay its header stays on "Reading the
+  # terminal…". The dialog is as tall as its three actions, and the picture shows it whole.
+  h mod.open '{"name":"quick-actions"}'; draw 6; nap 2; draw 3; shot quick-actions
   h overlay.close
   h space.select "{\"id\":\"$S1\"}"; h tab.select "{\"id\":\"$T1\"}"
 }

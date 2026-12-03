@@ -6,7 +6,7 @@ Save the commands you use in a project and open them with Alt+Q. Run a test suit
 
 ## What you see
 
-Place a terminal icon in a 34 px block in the status row. It opens an 820 × 640 px dialog. Show the target machine and folder under the title, then a search field and a list of named actions. Each row shows its script source, where it runs, any project filter, and controls to run, favorite, edit or delete it.
+Place a terminal icon in a 34 px block in the status row. It opens an 820 px wide dialog, as tall as its list up to 640 px; the form and the output are 640 px. Show the target machine and folder under the title, then a search field and a list of named actions. Each row shows its script source, where it runs, any project filter, and controls to run, favorite, edit or delete it.
 
 ## How it behaves
 
@@ -28,7 +28,7 @@ Adapted from PowerMods Quick Actions. [Upstream source](https://github.com/dougc
 
 ## Watch out
 
-Capture the terminal, machine, space, tab and folder when the picker opens. Recheck the target and project filter before launch. If the terminal closes, moves or changes directory, ask the user to reopen the picker. Quote each template value for the selected interpreter so paths with spaces remain one argument. Use expected-text writes when saving presets so a stale dialog cannot overwrite newer edits.
+Capture the terminal, machine, space, tab and folder when the picker opens. Recheck the target and project filter before launch. If the terminal closes, moves or changes directory, ask the user to reopen the picker. Quote each template value for the selected interpreter so paths with spaces remain one argument. Use expected-text writes when saving presets so a stale dialog cannot overwrite newer edits. Give the dialog no height in `mod.json`: a height there is a fixed height, and Herdr fits a dialog to its root only without one. Cap the root itself at 640 px. A task begun in `render()` that builds states (the question's fields) waits `cx.sleep(0)` first, not a plain `await`.
 
 ## Done when
 

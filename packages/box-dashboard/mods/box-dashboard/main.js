@@ -177,18 +177,23 @@ export default class BoxDashboard extends View {
     return null;
   }
 
-  /** Makes the shapes the last draw asked for, then draws again. */
+  /**
+   * Makes the shapes the last draw asked for, then draws again. Begun in the draw, so its task
+   * waits `cx.sleep(0)`, never `await null`: that continuation waits in the job queue every mod
+   * shares and can run under another mod, whose shapes these would then be, released when it
+   * reloads. A sleep resumes as this view, out of the draw (render()'s refresh waits the same).
+   */
   build(cx) {
     if (!this.wanted.size || this.building) return;
     const jobs = [...this.wanted];
     this.wanted.clear();
     this.building = true;
     cx.spawn(async (cx) => {
-      await null;
+      await cx.sleep(0);
       try {
         for (const [k, f] of jobs) {
           if (!this.shapes.has(k)) this.shapes.set(k, f());
-          await null;
+          await cx.sleep(0);
         }
       } finally {
         this.building = false;
@@ -408,7 +413,7 @@ export default class BoxDashboard extends View {
     if (this.lampPart) return this.lampPart.render(t);
     if (this.paused && app()?.visible !== false) {
       this.paused = false;
-      cx.spawn(async (cx) => { await null; await this.refresh(cx); });
+      cx.spawn(async (cx) => { await cx.sleep(0); await this.refresh(cx); });
     }
     const lay = this.fit();
     const root = v_flex().id("box-dashboard").size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(U.BODY)

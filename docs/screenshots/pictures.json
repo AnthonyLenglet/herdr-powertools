@@ -1,421 +1,113 @@
 {
-  "canvas": [
-    1680,
-    1050
-  ],
-  "mat": {
-    "from": "#b7c3d3",
-    "to": "#8d9bb0",
-    "angle": 90,
-    "radius": 24
-  },
-  "card": {
-    "radius": 14,
-    "border": "#ffffff24",
-    "shadow": [
-      {
-        "blur": 60,
-        "y": 40,
-        "alpha": 0.38
-      },
-      {
-        "blur": 10,
-        "y": 6,
-        "alpha": 0.3
-      }
-    ]
-  },
+  "canvas": [1680, 1050],
+  "mat": {"from": "#b7c3d3", "to": "#8d9bb0", "angle": 90, "radius": 24},
+  "card": {"radius": 14, "border": "#ffffff24", "shadow": [{"blur": 60, "y": 40, "alpha": 0.38}, {"blur": 10, "y": 6, "alpha": 0.3}]},
   "pictures": {
     "spotify-mini": {
       "cards": [
-        { "src": "raw/spotify-player.png", "crop": [650, 237, 920, 936], "at": [300, 42], "scale": 0.92 },
-        { "src": "raw/spotify-bar.png", "crop": [1360, 1354, 640, 56], "at": [865, 924] },
-        { "src": "raw/spotify-paused.png", "crop": [1360, 1354, 640, 56], "at": [175, 924] }
+        {"src": "raw/spotify-player.png", "crop": [650, 237, 920, 936], "at": [300, 42], "scale": 0.92},
+        {"src": "raw/spotify-bar.png", "crop": [1360, 1356, 640, 54], "at": [865, 925]},
+        {"src": "raw/spotify-paused.png", "crop": [1360, 1356, 640, 54], "at": [175, 925]}
       ]
     },
     "powertools-settings": {
       "cards": [
-        { "src": "raw/settings-apps.png", "crop": [449, 239, 1322, 932], "at": "center" }
+        {"src": "raw/settings-apps.png", "crop": [450, 239, 1320, 932], "at": "center"}
       ]
     },
     "workspace-tools": {
       "cards": [
-        { "src": "raw/quick-actions.png", "crop": [372, 128, 1476, 625], "at": [98, 70] },
-        { "src": "raw/recent-workspaces.png", "crop": [1000, 700, 468, 217], "at": [420, 754] },
-        { "src": "raw/navigation.png", "crop": [1890, 1326, 330, 84], "at": [930, 820] }
+        {"src": "raw/quick-actions.png", "crop": [372, 360, 1476, 689], "at": [98, 43]},
+        {"src": "raw/recent-workspaces.png", "crop": [1000, 700, 468, 217], "at": [420, 791]},
+        {"src": "raw/navigation.png", "crop": [1893, 1329, 327, 81], "at": [930, 857]}
       ]
     },
     "branch-review": {
       "cards": [
-        { "src": "raw/branch-review.png", "crop": [328, 281, 1564, 848], "at": "center" }
+        {"src": "raw/branch-review.png", "crop": [328, 282, 1566, 848], "at": "center"}
       ]
     },
     "failed-ci": {
       "cards": [
-        { "src": "raw/failed-ci.png", "crop": [408, 291, 1404, 828], "at": "center" }
+        {"src": "raw/failed-ci.png", "crop": [409, 292, 1404, 828], "at": "center"}
       ]
     },
     "overview": {
-      "canvas": [
-        2520,
-        1575
-      ],
-      "mat": {
-        "radius": 36
-      },
+      "canvas": [2520, 1575],
+      "mat": {"radius": 36},
       "cards": [
-        {
-          "src": "raw/hero.png",
-          "at": [
-            150,
-            82
-          ],
-          "radius": 13,
-          "lights": [
-            16,
-            21,
-            12,
-            20
-          ],
-          "shadow": [
-            {
-              "blur": 90,
-              "y": 60,
-              "alpha": 0.4
-            },
-            {
-              "blur": 14,
-              "y": 8,
-              "alpha": 0.3
-            }
-          ]
-        }
+        {"src": "raw/hero.png", "at": [150, 82], "radius": 13, "lights": [16, 21, 12, 20], "shadow": [{"blur": 90, "y": 60, "alpha": 0.4}, {"blur": 14, "y": 8, "alpha": 0.3}]}
       ]
     },
     "usage": {
       "cards": [
-        {
-          "src": "raw/usage-top.png",
-          "crop": [
-            342,
-            49,
-            1536,
-            1311
-          ],
-          "at": [
-            72,
-            70
-          ],
-          "radius": 10
-        },
-        {
-          "src": "raw/widget.png",
-          "crop": [
-            0,
-            116,
-            725,
-            154
-          ],
-          "at": [
-            883,
-            846
-          ],
-          "radius": 14
-        }
+        {"src": "raw/usage-top.png", "crop": [342, 49, 1536, 1311], "at": [72, 70], "radius": 10},
+        {"src": "raw/widget.png", "crop": [0, 115, 725, 155], "at": [883, 846], "radius": 14}
       ]
     },
     "usage-whole": {
-      "canvas": [
-        1680,
-        1470
-      ],
+      "canvas": [1680, 1470],
       "cards": [
-        {
-          "src": "raw/usage-whole.png",
-          "crop": [
-            406,
-            49,
-            1408,
-            1311
-          ],
-          "at": [
-            136,
-            80
-          ],
-          "radius": 10
-        }
+        {"src": "raw/usage-whole.png", "crop": [406, 49, 1408, 1311], "at": [136, 80], "radius": 10}
       ]
     },
     "spaces-sidebar": {
       "cards": [
-        {
-          "src": "raw/side-spaces.png",
-          "crop": [
-            0,
-            272,
-            725,
-            680
-          ],
-          "at": [
-            80,
-            185
-          ]
-        },
-        {
-          "src": "raw/side-folded.png",
-          "crop": [
-            0,
-            272,
-            725,
-            370
-          ],
-          "at": [
-            875,
-            340
-          ]
-        }
+        {"src": "raw/side-spaces.png", "crop": [0, 270, 725, 680], "at": [80, 185]},
+        {"src": "raw/side-folded.png", "crop": [0, 270, 725, 370], "at": [875, 340]}
       ]
     },
     "unread-agents": {
       "cards": [
-        {
-          "src": "raw/side-agents-before.png",
-          "crop": [
-            0,
-            272,
-            725,
-            866
-          ],
-          "at": [
-            80,
-            62
-          ]
-        },
-        {
-          "src": "raw/side-agents-after.png",
-          "crop": [
-            0,
-            272,
-            725,
-            866
-          ],
-          "at": [
-            875,
-            122
-          ]
-        }
+        {"src": "raw/side-agents-before.png", "crop": [0, 270, 725, 866], "at": [80, 62]},
+        {"src": "raw/side-agents-after.png", "crop": [0, 270, 725, 866], "at": [875, 122]}
       ]
     },
     "git-panel": {
       "cards": [
-        {
-          "src": "raw/git-graph.png",
-          "crop": [
-            1519,
-            80,
-            688,
-            1272
-          ],
-          "at": [
-            120,
-            70
-          ],
-          "radius": 16
-        },
-        {
-          "src": "raw/git-refs.png",
-          "crop": [
-            121,
-            71,
-            686,
-            1268
-          ],
-          "at": [
-            872,
-            170
-          ],
-          "radius": 16
-        }
+        {"src": "raw/git-graph.png", "crop": [1519, 74, 688, 1291], "at": [120, 70], "radius": 18},
+        {"src": "raw/git-refs.png", "crop": [121, 71, 686, 1268], "at": [872, 170], "radius": 16}
       ]
     },
     "git-diff": {
       "cards": [
-        {
-          "src": "raw/diff.png",
-          "crop": [
-            329,
-            55,
-            1510,
-            1315
-          ],
-          "at": [
-            85,
-            70
-          ],
-          "radius": 11
-        }
+        {"src": "raw/diff.png", "crop": [319, 51, 1525, 1328], "at": [77, 70], "radius": 12}
       ]
     },
     "editor-guides": {
       "canvas": [1220, 585],
       "cards": [
-        { "src": "raw/editor-guides.png", "crop": [1116, 79, 1090, 471], "at": "center" }
+        {"src": "raw/editor-guides.png", "crop": [1113, 74, 1094, 480], "at": "center", "radius": 18}
       ]
     },
     "file-editor": {
       "canvas": [1680, 1480],
       "cards": [
-        {
-          "src": "raw/ed-source.png",
-          "crop": [
-            832,
-            80,
-            807,
-            1272
-          ],
-          "at": [
-            60,
-            70
-          ],
-          "radius": 16
-        },
-        {
-          "src": "raw/ed-preview.png",
-          "crop": [
-            832,
-            80,
-            807,
-            1272
-          ],
-          "at": [
-            813,
-            150
-          ],
-          "radius": 16
-        }
+        {"src": "raw/ed-source.png", "crop": [832, 74, 814, 1291], "at": [55, 70], "radius": 18},
+        {"src": "raw/ed-preview.png", "crop": [832, 74, 814, 1291], "at": [811, 150], "radius": 18}
       ]
     },
     "project-search": {
       "cards": [
-        {
-          "src": "raw/search.png",
-          "crop": [
-            863,
-            73,
-            840,
-            1284
-          ],
-          "at": [
-            167,
-            70
-          ],
-          "radius": 14
-        },
-        {
-          "src": "raw/search.png",
-          "crop": [
-            1715,
-            73,
-            493,
-            1284
-          ],
-          "at": [
-            1020,
-            70
-          ],
-          "radius": 14
-        }
+        {"src": "raw/search.png", "crop": [863, 67, 846, 1302], "at": [160, 70], "radius": 16},
+        {"src": "raw/search.png", "crop": [1715, 67, 493, 1302], "at": [1020, 70], "radius": 16}
       ]
     },
     "go-to-file": {
       "cards": [
-        {
-          "src": "raw/goto.png",
-          "crop": [
-            534,
-            72,
-            1152,
-            801
-          ],
-          "at": "center",
-          "radius": 14
-        }
+        {"src": "raw/goto.png", "crop": [534, 72, 1152, 801], "at": "center", "radius": 14}
       ]
     },
     "file-actions": {
       "cards": [
-        {
-          "src": "raw/file-actions.png",
-          "crop": [
-            863,
-            73,
-            840,
-            1284
-          ],
-          "at": [
-            167,
-            70
-          ],
-          "radius": 14
-        },
-        {
-          "src": "raw/file-actions.png",
-          "crop": [
-            1715,
-            73,
-            493,
-            1284
-          ],
-          "at": [
-            1020,
-            70
-          ],
-          "radius": 14
-        }
+        {"src": "raw/file-actions.png", "crop": [863, 67, 846, 1302], "at": [160, 70], "radius": 16},
+        {"src": "raw/file-actions.png", "crop": [1715, 67, 493, 1302], "at": [1020, 70], "radius": 16}
       ]
     },
     "hide-names": {
       "cards": [
-        {
-          "src": "raw/hero.png",
-          "crop": [
-            0,
-            0,
-            1015,
-            540
-          ],
-          "at": [
-            90,
-            70
-          ],
-          "radius": 13,
-          "lights": [
-            16,
-            21,
-            12,
-            20
-          ]
-        },
-        {
-          "src": "raw/hidden.png",
-          "crop": [
-            0,
-            0,
-            1015,
-            540
-          ],
-          "at": [
-            575,
-            440
-          ],
-          "radius": 13,
-          "lights": [
-            16,
-            21,
-            12,
-            20
-          ]
-        }
+        {"src": "raw/hero.png", "crop": [0, 0, 1015, 540], "at": [90, 70], "radius": 13, "lights": [16, 21, 12, 20]},
+        {"src": "raw/hidden.png", "crop": [0, 0, 1015, 540], "at": [575, 440], "radius": 13, "lights": [16, 21, 12, 20]}
       ]
     }
   }

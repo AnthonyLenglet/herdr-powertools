@@ -3,6 +3,7 @@ import { h_flex, v_flex, Input, Slider, SliderTrack, SliderIndicator, SliderThum
 
 import { keys, settings, window } from "herdr";
 import { scrollDistance } from "./display.js";
+import { formatShortcut } from "./shortcut.js";
 
 const GREEN = "#1ed760";
 const STATUS_SCROLL_PAUSE_MS = 2000;
@@ -10,10 +11,10 @@ const icon = (name, size) => svg("mods/spotify-mini/" + name + ".svg").size(size
 const label = (text, size, color) => div().min_w(0).truncate().text_size(size).text_color(color).child(text);
 const canLike = s => Boolean(s.track?.id?.startsWith("spotify:track:"));
 const likeTip = "Save song in Spotify · Right-click for Like / Unlike";
-const keySymbols = { ctrl: "⌃", cmd: "⌘", alt: "⌥", shift: "⇧", left: "←", right: "→", up: "↑", down: "↓" };
-function globalChord(command, bindings) {
+// A key as Herdr's own labels write it ("ctrl-cmd-p": "⌃⌘P"). `mac` is the view's: the local OS.
+function globalChord(command, bindings, mac) {
   const key = bindings.find(binding => binding.section === "global" && binding.action === "spotify-mini." + command);
-  return key?.keys.split("-").map(part => keySymbols[part] || part.toUpperCase()).join("");
+  return key ? formatShortcut(key.keys, mac) : undefined;
 }
 
 function scrollStatus(line, m, distance, cx) {
@@ -89,15 +90,15 @@ function controls(v, t, small) {
   const s = v.player;
   const group = h_flex().items_center().gap(small ? 1 : 6).flex_none();
   const items = [
-    ["previous", "previous", "Previous track", "←", !s.running],
-    ["toggle", s.playing ? "pause" : "play", s.playing ? "Pause" : "Play", "Space", false],
-    ["next", "next", "Next track", "→", !s.running],
-    ["like", "like", likeTip, "L", !canLike(s)],
+    ["previous", "previous", "Previous track", "left", !s.running],
+    ["toggle", s.playing ? "pause" : "play", s.playing ? "Pause" : "Play", "space", false],
+    ["next", "next", "Next track", "right", !s.running],
+    ["like", "like", likeTip, "l", !canLike(s)],
   ];
   const bindings = keys();
   for (const [cmd, glyph, tip, localKey, disabled] of items) {
-    const global = globalChord(cmd, bindings);
-    const key = small ? global : [localKey + " in player", global && (global + " in Herdr")].filter(Boolean).join(" · ");
+    const global = globalChord(cmd, bindings, v.mac);
+    const key = small ? global : [formatShortcut(localKey, v.mac) + " in player", global && (global + " in Herdr")].filter(Boolean).join(" · ");
     // A click belongs to the glyph that was drawn. A delayed/duplicate Pause
     // callback must still send Pause even if the underlying model now says paused.
     const action = cmd === "toggle" && s.running && s.track ? (s.playing ? "pause" : "play") : cmd;
@@ -126,7 +127,7 @@ export function likedSongMenu(v, t) {
 
 export function statusBar(v, t, hidden, cx) {
   const s = v.player;
-  const bar = h_flex().size_full().min_w(0).px(3).items_center().bg(t.chrome).border_t(1).border_color(t.border);
+  const bar = h_flex().size_full().min_w(0).px(3).items_center().bg(t.chrome);
   if (!v.mac) return bar;
   const open = h_flex().id("open-spotify-mini").h_full().min_w(0).flex_1().items_center().gap(6).px(3).rounded(4)
     .cursor_pointer().role("button").accessibility_label("Open Spotify Mini")
@@ -214,7 +215,7 @@ export function panel(v, t) {
   const head = h_flex().h(46).flex_none().px(17).gap(10).items_center().bg("#101512")
     .child(image("mods/spotify-mini/spotify-logo.svg").w(84).h(23).flex_none())
     .child(div().flex_1()).child(playingMark(s.playing)).child(label(status, 11, PLAYER.muted))
-    .child(button(PLAYER, "close", "Close (Escape)", () => v.closePanel(), { text: "×" }));
+    .child(button(PLAYER, "close", "Close (" + formatShortcut("escape", v.mac) + ")", () => v.closePanel(), { text: "×" }));
   const info = v_flex().flex_1().min_w(0).gap(5)
     .child(marquee(v, "player-title", title, 22, PLAYER.foreground, { bold: true }));
   if (subtitle) info.child(track ? marquee(v, "player-artist", subtitle, 14, "#cee6d6") :

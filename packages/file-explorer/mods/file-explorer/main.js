@@ -14,12 +14,13 @@
 // Modified from Herdr's `files` mod (version 0.1.16, Apache-2.0): see NOTICE at the repository root.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, watchFolder, pickFiles, theme, settings, window, props, openOverlay, notify, nextCommand, keys, run, shared, setShared } from "herdr";
+import { spaces, panes, focused, exec, watchFolder, pickFiles, theme, settings, window, props, layout, openOverlay, notify, nextCommand, keys, checking, run, shared, setShared } from "herdr";
 import Menu, { any } from "./menu.js";
 import Naming from "./naming.js";
 import Confirm from "./confirm.js";
 import { fileIcon, folderIcon } from "./icons.js";
 import * as ops from "./ops.js";
+import { formatShortcut } from "./shortcut.js";
 
 const MOD = "file-explorer";
 // The mod that shows a file, one pane a tab, and what it reads in shared state (its header).
@@ -30,11 +31,29 @@ const CLEAR = "#00000000";
 // How far the pointer goes from where it was pressed before the press is a drag, in window
 // pixels: where Herdr's own drag begins too.
 const DRAG_FROM = 2;
-// The header's height with its border: under it, the pointer is over the list.
-const HEAD = 43;
+// The header's height with its border: under it, the pointer is over the list. Bare (in the
+// sheet, as Herdr 0.1.19 draws its own Files there) it is 32 and has no border.
+const HEAD = 43, BARE_HEAD = 32;
 // How long the last change can be taken back. The key for it works wherever the keyboard is,
 // so one pressed by habit, long after, must find nothing.
 const UNDO_FOR = 5 * 60000;
+
+// Whether this mod's block in the layout is inside the `sheet`, where Herdr 0.1.19 draws its own
+// Files bare (`props: { bare: true }`). This one takes no new props: views with the same props
+// share `localStorage`. One walk of the layout a draw, and only from `render()`.
+function inSheet() {
+  const walk = (node, inside) => {
+    if (!node || typeof node !== "object") return null;
+    const here = inside || node.id === "sheet";
+    if (node.content?.mod === MOD) return here;
+    for (const child of node.children ?? []) {
+      const found = walk(child, here);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return walk(layout(), false) === true;
+}
 
 // What a folder shows for the changes inside it: the one kind they all are, a conflict if there
 // is one, else "M".
@@ -60,16 +79,11 @@ function reverse(r, done) {
   return null;
 }
 
-// "cmd-shift-z" as a Mac shows it: "⇧⌘Z".
-const SIGN = { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘" };
-function keyLabel(chord) {
-  const parts = chord.split("-"), key = parts.pop() || "-";
-  return ["ctrl", "alt", "shift", "cmd"].filter(m => parts.includes(m)).map(m => SIGN[m]).join("") + (key.length === 1 ? key.toUpperCase() : key);
-}
-// The key bound to an action, when there is one.
+// The key bound to an action, when there is one, as Herdr's own labels write it
+// ("cmd-z": "⌘Z" on a Mac, "Super Z" elsewhere).
 function keyOf(action) {
   const bound = keys().find(k => k.action === action && !k.keys.includes(" "));
-  return bound ? keyLabel(bound.keys) : null;
+  return bound ? formatShortcut(bound.keys, window()?.platform === "macos") : null;
 }
 // The key bound to undo: said after a drop.
 const undoKey = () => keyOf(`${MOD}.undo`);
@@ -114,7 +128,7 @@ async function directory(path, on) {
     const result = JSON.parse(r.stdout || "[]");
     return Array.isArray(result) ? result : [result];
   };
-  if (!on && window()?.platform === "windows") return windowsDirectory();
+  if (!on && window()?.platform === "windows" && !settings()?.wsl) return windowsDirectory();
   const script = `n=0
     for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do
       [ -e "$p" ] || [ -L "$p" ] || continue
@@ -206,7 +220,7 @@ function gitMarks(status, root, checkout = root) {
   const marks = {}, changed = {}, ignored = new Set();
   let marked = 0, rootMark;
   if (status?.code === 0) for (const entry of status.stdout.split("\0").filter(Boolean)) {
-    const xy = entry.slice(0, 2), relative = entry.slice(3), path = `${root}/${relative}`;
+    const xy = entry.slice(0, 2), relative = entry.slice(3), path = ops.under(root, relative);
     if (xy === "!!") { if (ignored.size < TOTAL) ignored.add(path.replace(/\/$/, "")); }
     else if (marked++ < TOTAL) {
       const mark = xy === "??" || xy.includes("A") ? "A" : xy.includes("U") ? "U" : xy.includes("D") ? "D" : "M";
@@ -248,6 +262,8 @@ export default class Files extends View {
     this.lastAt = 0; // when it was done
     this.turn = 0; // counts the changes begun, so that one ending late doesn't speak for the last
     this.refresh(cx);
+    // Background work: not in a check, which would leave the timer and the loop stranded.
+    if (checking()) return;
     cx.timer.every(500, cx => this.refreshIfDue(cx));
     cx.spawn(async cx => {
       for (;;) {
@@ -303,12 +319,12 @@ export default class Files extends View {
 
   async loadFolder(path, context) {
     const { on, cwd: root } = context;
-    const cwd = path ? `${root}/${path}` : root;
+    const cwd = path ? ops.under(root, path) : root;
     const entries = await directory(cwd, on);
     for (const entry of entries) {
       if (!entry.gitMarker) continue;
       if (!this.current(context) || (path && !this.folders.has(path))) return;
-      entry.repo = await gitRoot(`${cwd}/${entry.name}`, on, true);
+      entry.repo = await gitRoot(ops.under(cwd, entry.name), on, true);
     }
     if (!this.current(context) || (path && !this.folders.has(path))) return;
     const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
@@ -361,6 +377,8 @@ export default class Files extends View {
     };
     context.catchUp = false;
     context.pollAt = context.watchAt = now + 10000;
+    // The scan, the watch and the git calls run for real: not in a check.
+    if (checking()) return;
     this.loading = true;
     this.limited = false;
     cx.spawn(async cx => {
@@ -394,7 +412,7 @@ export default class Files extends View {
           if (dirtyAtListing > started) deferredWatchAt = Math.min(deferredWatchAt, scan.watchAt);
           // The scan reused began before what had to be seen: one more, at the next tick.
           if (request.urgent && request.after > started) context.catchUp = true;
-          if (path) nestedGit.set(path, gitMarks(status, `${cwd}/${path}`, repo));
+          if (path) nestedGit.set(path, gitMarks(status, ops.under(cwd, path), repo));
           else git = gitMarks(status, root);
         }
         // Retry a watch that reused an older scan when that repository's cooldown ends.
@@ -448,7 +466,7 @@ export default class Files extends View {
           else if (r.op === "make") this.made(r.to, Boolean(r.dir));
         }
         // The editor goes on with a file it has open under its new name.
-        if (r.op === "move") setShared(`${EDITOR}.moved`, { from: `${r.root}/${r.from}`, to: `${r.root}/${r.to}`, on: r.on ?? null, at: Date.now() });
+        if (r.op === "move") setShared(`${EDITOR}.moved`, { from: ops.under(r.root, r.from), to: ops.under(r.root, r.to), on: r.on ?? null, at: Date.now() });
         // Only the last thing done can be taken back: after a duplicate, nothing can.
         if (turn === this.turn) { this.last = reverse(r, done); this.lastAt = Date.now(); }
         // A new file is made to be written: it opens in the editor.
@@ -615,7 +633,7 @@ export default class Files extends View {
   // Shows a file in the tab's editor: a pane of the `file-editor` mod, split in beside the
   // focused pane when the tab has none yet. The editor takes the file from shared state.
   open(path, temporary = false) {
-    if (this.root) ops.openPane(EDITOR, focused()?.tab, { path: `${this.root}/${path}`, on: this.on ?? null, temporary });
+    if (this.root) ops.openPane(EDITOR, focused()?.tab, { path: ops.under(this.root, path), on: this.on ?? null, temporary });
   }
 
   // The row that stands for the file the tab's editor shows (its `file-editor.shown`): the
@@ -684,7 +702,7 @@ export default class Files extends View {
     for (const entry of this.entries.get(prefix) ?? []) {
       if (out.length >= TOTAL) break;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path);
-      const absolute = `${this.root}/${path}`;
+      const absolute = ops.under(this.root, path);
       const git = s.git, nested = entry.repo && open ? this.nestedGit.get(path) : null;
       const change = git.marks[absolute];
       // A folder's own mark (a submodule) counts as a change inside it.
@@ -703,7 +721,7 @@ export default class Files extends View {
         .when(Boolean(d?.moving) && !d.out && d.path === path, el => el.opacity(0.5))
         // Herdr's file drag: the name follows the pointer, and a terminal takes it as a path.
         // The move within the list is this panel's own, on the same press.
-        .drag_paths([`${this.root}/${path}`], { on: this.on ?? null })
+        .drag_paths([absolute], { on: this.on ?? null })
         // Drawn again at once: from that draw on, the panel watches the window (follow(), ended()).
         .on_mouse_down("left", (e, cx) => { this.cursor = path; this.scrollTo = null; this.handle.focus(); this.drag = { path, name: entry.name, dir: entry.dir, x: e.position.x, y: e.position.y }; this.over = null; cx.notify(); })
         .on_mouse_move((e, cx) => { if (this.drag) { this.stir(e, cx); this.aim(into, cx); } })
@@ -755,7 +773,7 @@ export default class Files extends View {
     const l = e.local_position, b = e.bounds;
     const out = l.x < 0 || l.y < 0 || l.x >= b.width || l.y >= b.height;
     // The header is in the panel's pixels: at a zoom, the window has more of them.
-    if (out || l.y < HEAD * (Number(settings()?.zoom) || 1)) this.aim(null, cx);
+    if (out || l.y < (this.bare ? BARE_HEAD : HEAD) * (Number(settings()?.zoom) || 1)) this.aim(null, cx);
     if (out !== Boolean(d.out)) { d.out = out; cx.notify(); }
   }
 
@@ -783,12 +801,16 @@ export default class Files extends View {
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     // A menu or a dialog left something to do. Taken in a task: only one copy gets it.
-    if (ops.waiting()) cx.spawn(async cx => { const r = ops.take(); if (r) this.act(r, cx); });
+    // Waits one step first, in its own scope and outside the draw: act() notifies. A second render
+    // meanwhile finds nothing to take.
+    if (ops.waiting()) cx.spawn(async cx => { await cx.sleep(0); const r = ops.take(); if (r) this.act(r, cx); });
     const t = theme();
     const active = this.activeFile(), shown = this.shown(active);
     const reveal = shared("file-explorer.reveal");
+    // Begun in the draw: the task waits `cx.sleep(0)` first, out of the draw and still this
+    // panel. Not `await null`, whose continuation can run under another mod (one job queue).
     if (reveal && reveal.tab === focused()?.tab) cx.spawn(async cx => {
-      await null;
+      await cx.sleep(0);
       if (shared("file-explorer.reveal")?.at !== reveal.at) return;
       setShared("file-explorer.reveal", null);
       if (Date.now() - reveal.at < 10000 && focused()?.tab === reveal.tab &&
@@ -803,11 +825,15 @@ export default class Files extends View {
       if (index >= 0) { this.scroll.scroll_to_item(index); this.scrollTo = null; }
       else if (!this.loading) {
         this.scrollTo = null;
-        cx.spawn(async () => { await null; notify({ title: "File is outside the visible tree", body: this.error || "The file is missing or the folder listing reached its limit." }); });
+        cx.spawn(async cx => { await cx.sleep(0); notify({ title: "File is outside the visible tree", body: this.error || "The file is missing or the folder listing reached its limit." }); });
       }
     }
     if (!this.scrollTo && !this.tree.includes(this.cursor)) this.cursor = this.tree.includes(shown) ? shown : this.tree[0] ?? null;
-    return v_flex().id("files").track_focus(this.handle).on_key_down((e, cx) => this.treeKey(e, cx)).size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+    // Bare in the sheet, as Herdr's own Files: no frame of its own, a 32 px header with no line.
+    // A window (`props().overlay`) is never in the sheet; `props().bare` says so outright.
+    const p = props(), bare = this.bare = p?.bare === true || (!p?.overlay && inSheet());
+    return v_flex().id("files").track_focus(this.handle).on_key_down((e, cx) => this.treeKey(e, cx)).size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       // Only while an entry is pressed: every move in the window is a call into the script.
       .when(Boolean(this.drag), el => el
         .on_window_mouse_move((e, cx) => this.follow(e, cx))
@@ -819,10 +845,12 @@ export default class Files extends View {
       // Space), so this stays beside follow()'s.
       .on_mouse_down("left", (e, cx) => { const d = this.drag; if (d && (d.x !== e.position.x || d.y !== e.position.y)) this.still(cx); })
       .on_mouse_down_out((_e, cx) => this.still(cx))
-      .child(h_flex().id("files-head").h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(h_flex().id("files-head").h(bare ? BARE_HEAD : 42).flex_none().px(14).gap(8).items_center()
+        .when(bare, el => el.text_size(12.5))
+        .when(!bare, el => el.border_b(1).border_color(t.border))
         .on_mouse_down("right", () => this.menu())
-        .child(div().font_semibold().child("Files"))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim).child(this.root?.split(/[\\/]/).pop() ?? ""))
+        .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.root?.split(/[\\/]/).pop() ?? ""))
         .when(Boolean(active), el => el.child(h_flex().id("files-reveal").size(24).flex_none().items_center().justify_center().rounded(6).cursor_pointer()
           .hover(st => st.bg(t.hover)).tooltip("Reveal active file in Files").on_click((_e, cx) => this.reveal(cx))
           .child(svg("mods/file-explorer/reveal.svg").size(15).text_color(t.muted))))

@@ -16,7 +16,9 @@ It needs macOS, Herdr installed with `herdr-app` and `hc` on the `PATH`, `python
 
 Then look at what changed (`git status docs/images`) before committing: the times, the figures and the newest commits in the pictures differ from run to run.
 
-For the indent-guide picture, set `HERDR_SHOTS_APP` to the absolute path of the patched Herdr executable when running `build.sh` or `retake.sh`. The sandbox links that binary for both the window and CLI. It picks up a local release at `build/Herdr Power Tools.app` automatically. With stock Herdr, the full retake preserves the published native guide picture and retakes the others. The `guides` step stages two same-named files and a wrapped line indented with literal tabs.
+For the indent-guide picture, set `HERDR_SHOTS_APP` to the absolute path of the patched Herdr executable when running `build.sh` or `retake.sh`. The sandbox links that binary for both the window and CLI. It picks up a local release at `build/Herdr Power Tools.app` automatically, but only when its version is the installed Herdr's: an older build is passed over, and `build.sh` says so. `HERDR_SHOTS_APP` may also name the installed Herdr itself (`/Applications/Herdr.app/Contents/MacOS/Herdr`), to be sure no local build is used: that counts as stock. With stock Herdr, the full retake preserves the published native guide picture and retakes the others. The `guides` step stages two same-named files and a wrapped line indented with literal tabs; since closing an editor's last file closes its pane, it splits the editor in again before and after.
+
+The pictures follow the layout options of this setup's `settings.json` (`layouts.herdr-powertools`: pane gaps, space marks, helpers, sidebar button), which `build.sh` copies into the sandbox with the rest of the settings.
 
 For a separate run, set `HERDR_SHOTS_DIR` to a fresh short absolute path containing `herdr-app-demo` and `HERDR_SHOTS_SESSION` to a unique short name. If the core socket path is still too long, set `HERDR_SHOTS_SOCKET` to a short path under `/tmp` and use the same environment for each script.
 
@@ -36,7 +38,7 @@ quit_sandbox            # close the window and stop its core
 
 | File | What it does |
 |---|---|
-| `lib.sh` | Where the sandbox is, its environment, and the helpers: `h` (a command), `req` (steps through the stage mod, then draws), `zoom`, `shot`, `look`, `open_file`, `quit_sandbox` |
+| `lib.sh` | Where the sandbox is, its environment, and the helpers: `h` (a command), `req` (steps through the stage mod, then draws), `zoom`, `shot`, `look`, `open_file`, `split_editor`, `quit_sandbox` |
 | `build.sh` | The sandbox: stubs for `docker`, `ddev`, `gh` and the programs a mod could start, a fake home with this setup's mods and layout as they are in the working folder, the fake projects, and a copy of this repository as it is committed, with branches, a pull request and uncommitted changes to draw |
 | `launch.sh` | Starts the sandbox's Herdr with a clean environment |
 | `scene.sh` | The scene every picture starts from |
@@ -75,7 +77,7 @@ A change to a zoom, to a panel's width or to how a pane is split moves the boxes
 ## What trips the staging up
 
 - **In the background nothing is drawn**, and a mod takes a request left in shared state only when it draws. A shot makes it draw, which is what `draw` and `req` do. A request not taken within about ten seconds is dropped as stale.
-- **The mods read nothing while Herdr is not the active app.** `build.sh` tells the sandbox's copies that it always is.
+- **The mods read nothing while Herdr is not the active app, and some nothing while its window is not visible.** The sandbox's window stays minimized, which Herdr reports as not visible: without help the sidebar shows no branches. `build.sh` tells the sandbox's copies that the app is always active and its window always visible.
 - **A pointer over the window leaves hover marks** in the shots, and they stay once the window is minimized. If a shot shows one, take the pointer away from the screen's bottom right corner and run the step again in a fresh sandbox.
 - **The Usage dialog keeps its layout through a zoom change:** close it and open it again.
 - **The diff step selects Split explicitly.** It produces the same layout if the step is run again in the same sandbox.

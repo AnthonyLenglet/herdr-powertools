@@ -97,6 +97,10 @@ function unfit(text) {
   return null;
 }
 
+// A path under an absolute folder: a root of `/` would give `//x` (Herdr's Files, 0.1.19).
+// The root keeps the terminal's spelling; only the one slash between is added.
+export const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
+
 const write = (path, on, text, expected) => (on ? remote.write(path, on, text, expected) : writeTextFile(path, text, expected));
 
 // Replaces matches in files of the folder `root`. `plan`: [{ path, edits }], the matches as
@@ -107,7 +111,7 @@ const write = (path, on, text, expected) => (on ? remote.write(path, on, text, e
 export async function replace(root, on, plan, tick) {
   const changed = [], missed = [];
   for (let i = 0; i < plan.length; i++) {
-    const { path, edits } = plan[i], abs = `${root}/${path}`;
+    const { path, edits } = plan[i], abs = under(root, path);
     tick?.(i + 1);
     let text;
     try { text = await readTextFile(abs, { on }); }

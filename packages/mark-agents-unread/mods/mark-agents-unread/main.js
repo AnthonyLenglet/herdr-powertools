@@ -2,12 +2,16 @@
 // An idle agent can be marked unread (unread.js): it is drawn as done until it's opened again.
 // While shared `names.hidden` is on, every name drawn is a made-up one (alias.js); the order and
 // every comparison still use the real ones.
+// Drawn as Herdr 0.1.19's sheet-side agents list: its heading ("Agents 12", "2 need you" when
+// grouped), rows, marks, the persisted Idle section and helper folds (localStorage
+// `helpers.folded`, defaulting to the layout's Helpers option), and its instant pin (pins.js).
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, machines, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, nextCommand } from "herdr";
+import { agents, terminals, panes, focused, spaces, machines, run, hc, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, layoutOptions, nextCommand, checking } from "herdr";
 import Menu from "./menu.js";
 import { KEY as UNREAD, marks, toggle } from "./unread.js";
+import * as pins from "./pins.js";
 import * as alias from "./alias.js";
 
 const MOD = "mark-agents-unread";
@@ -26,14 +30,29 @@ function find(node, id) {
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
-// To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
-function toggleSidebar() {
-  const width = find(layout(), "sidebar")?.size?.px;
-  if (!narrow()) setShared("sidebar.width", width);
-  // Mods edited before the rail went by width still read the flag.
-  setShared("sidebar.collapsed", !narrow());
-  run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : 44 });
+// The rail's » : back to the width the sidebar had, where Herdr 0.1.19's sidebar keeps it (per
+// layout, `["sidebar.width", <layout>]`, else the layout it was cloned from, else the old key).
+const expanded = (width) => typeof width === "number" && width >= 160;
+const widthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
+function expandSidebar() {
+  const root = layout();
+  const sidebar = find(root, "sidebar");
+  if (!sidebar) return;
+  const source = root?.cloned_from?.name;
+  const width = [sidebar.size?.px, shared(widthKey()), source ? shared(widthKey(source)) : null, shared("sidebar.width")].find(expanded) ?? 268;
+  run("layout.resize", { id: "sidebar", px: width });
 }
+
+// Agent address -> helpers folded (true) or shown (false), as the person last chose (as sheet-side).
+// Read fresh each time: several copies of this mod share the store, and none may write over
+// another's click.
+function helperChoices() {
+  try {
+    const value = JSON.parse(localStorage.getItem("helpers.folded") ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
+const saveHelperChoices = (choices) => localStorage.setItem("helpers.folded", JSON.stringify(choices));
 
 // Drops what an agent puts before its title: a status glyph or spinner and the separator
 // after it ("✦  Working", "⠋ - Thinking"), and Codex's blinking "[ ! ] " / "[ . ] " mark.
@@ -100,14 +119,10 @@ export default class Agents extends View {
       this.other.init(cx);
       return;
     }
-    this.folded = new Set();
+    this.folded = new Set(); // groups folded this session (the Idle section is `idleOpen`)
+    // The Idle section starts folded and remembers whether it is open (as sheet-side).
+    this.idleOpen = localStorage.getItem("idle.open") === "true";
     this.missing = {}; // marked agent -> since when it hasn't been listed
-    cx.spawn(async (cx) => {
-      for (;;) {
-        this.command(await nextCommand());
-        cx.notify();
-      }
-    });
     // Each agent's last state and when it changed (ms), kept across restarts.
     try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
@@ -115,17 +130,29 @@ export default class Agents extends View {
     if (!Array.isArray(this.pendingPins)) this.pendingPins = [];
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
-    cx.timer.every(30000, (cx) => cx.notify());
+    this.writingPins = new Set(); // addresses whose pin this copy is writing now: one write per row
+    // Background work: not in a check, which would leave the loop and the timer stranded.
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      for (;;) {
+        this.command(await nextCommand());
+        cx.notify();
+      }
+    });
+    // The ages move on: redrawn only while the window shows and there are agents (as sheet-side).
+    cx.timer.every(30000, (cx) => { if (window()?.visible && agents().length) cx.notify(); });
   }
 
   // Stamps agents whose state changed. Done and idle count as one: looking at a
   // finished agent turns done into idle, and looking isn't the agent doing anything.
+  // Stamped with the agent's own `since` when Herdr knows it (it is also left alone by a look at a
+  // done agent), so an agent first seen after a restart shows how long it has really been so.
   track(list, now) {
     let dirty = false;
     for (const a of list) {
       const s = a.status === "done" ? "idle" : a.status;
       if (this.changed[a.address]?.s === s) continue;
-      this.changed[a.address] = { s, at: now };
+      this.changed[a.address] = { s, at: typeof a.since === "number" ? Math.min(a.since, now) : now };
       dirty = true;
     }
     if (!dirty) return;
@@ -133,6 +160,10 @@ export default class Agents extends View {
     const listed = new Set(list.map((a) => a.address));
     for (const [k, c] of Object.entries(this.changed)) if (!listed.has(k) && now - c.at > 30 * 86400000) delete this.changed[k];
     localStorage.setItem("changed", JSON.stringify(this.changed));
+    // A helper fold outlives its agent only as long as the agent's age record does (as sheet-side).
+    const choices = helperChoices();
+    const stale = Object.keys(choices).filter((k) => !listed.has(k) && !(k in this.changed));
+    if (stale.length) { for (const k of stale) delete choices[k]; saveHelperChoices(choices); }
   }
 
   // Keep offline pins until their terminal returns, and keep each pending until
@@ -153,6 +184,61 @@ export default class Agents extends View {
     this.pendingPins = pending;
     if (pending.length) localStorage.setItem("pins", JSON.stringify(pending));
     else localStorage.removeItem("pins");
+  }
+
+  // The pin requests (pins.js), from render(): writes those not written yet, one write per row at a
+  // time, drops those that have served, and redraws when an instant look runs out. Each task first
+  // waits `cx.sleep()`, out of the draw (see AGENTS.override.md).
+  pinWork(all, raw, now, cx) {
+    const asked = Object.entries(all);
+    if (!asked.length) return;
+    for (const [address, entry] of asked) {
+      if (!entry || entry.accepted || this.writingPins.has(address)) continue;
+      this.writingPins.add(address);
+      cx.spawn(async (cx) => {
+        await cx.sleep(0);
+        try {
+          // A newer click while a write runs: that one is written next, so a slow pin can't
+          // overwrite a later unpin.
+          for (let next = pins.pending()[address]; next && !next.accepted; next = pins.pending()[address]) {
+            let ok = false;
+            try {
+              const r = await hc(["label", address, `herdr.pinned=${next.pinned ? "1" : ""}`]);
+              ok = r.code === 0;
+            } catch {}
+            const latest = pins.pending();
+            if (latest[address]?.id !== next.id) continue;
+            const rest = { ...latest };
+            if (ok) rest[address] = { ...next, accepted: true };
+            else delete rest[address];
+            setShared(pins.KEY, rest);
+            break;
+          }
+        } finally {
+          this.writingPins.delete(address);
+        }
+        cx.notify();
+      });
+    }
+    const done = pins.served(all, new Map(raw.map((a) => [a.address, a.pinned])), now);
+    if (done.length && !this.cleaningPins) {
+      this.cleaningPins = true;
+      cx.spawn(async (cx) => {
+        await cx.sleep(0);
+        this.cleaningPins = false;
+        const latest = pins.pending();
+        const gone = new Set(pins.served(latest, new Map(agents().map((a) => [a.address, a.pinned]))));
+        if (gone.size) setShared(pins.KEY, Object.fromEntries(Object.entries(latest).filter(([k]) => !gone.has(k))));
+      });
+    }
+    const wake = pins.nextExpiry(all, now);
+    if (wake !== null && wake !== this.pinWake) {
+      this.pinWake = wake;
+      cx.spawn(async (cx) => {
+        await cx.sleep(Math.max(0, wake - Date.now()) + 20);
+        cx.notify();
+      });
+    }
   }
 
   since(a) {
@@ -254,16 +340,15 @@ export default class Agents extends View {
     const on = k.address === shown;
     return h_flex()
       .id(`sub-${k.address}`)
-      .pl(39)
+      .pl(28)
       .pr(8)
-      .rounded(8)
+      .rounded(7)
       .h(26)
       .flex_none()
-      .gap(0)
       .items_center()
-      .text_size(12.5)
-      .when(on, (el) => el.bg(t.raised))
+      .when(on, (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
+      .cursor_pointer()
       .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
       .children(s.lines.map(l => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(l), el => el.border_l(1.5).border_color(t.input))
@@ -273,15 +358,16 @@ export default class Agents extends View {
       .child(this.status(t, { status: st }, compact));
   }
 
-  // compact: a ! for blocked where a header already says "Needs you".
+  // Sheet-side's mark. compact: a ! for blocked where a header already says "Needs you".
+  // Every other state sits in a 14 px slot: a spinner, an idle ring, a done dot.
   status(t, a, compact = false) {
-    const color = t[a.status] ?? t.dim;
-    if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
-    if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-    if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
-    // Idle: a ring; done: a dot.
-    if (a.status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
-    return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? color : t.dim + "00");
+    if (a.status === "blocked") return h_flex().h(18).px(compact ? 4 : 6).flex_none().items_center().justify_center().rounded(5)
+      .bg(t.blocked + "26").text_color(t.blocked).text_size(10.5).font_semibold().child(compact ? "!" : "Needs you");
+    const slot = h_flex().w(14).flex_none().items_center().justify_center();
+    if (a.status === "working") return slot.child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900));
+    const dot = div().size(7).rounded_full();
+    if (a.status === "idle") return slot.child(dot.border(1.5).border_color(t.idle ?? t.dim));
+    return a.status === "done" ? slot.child(dot.bg(t.done)) : slot;
   }
 
   render(cx) {
@@ -293,7 +379,12 @@ export default class Agents extends View {
     // Hide names: read here, used by subRow() too.
     const hidden = this.hidden = shared("names.hidden") === true;
     const now = Date.now();
-    const raw = agents();
+    // A pin or unpin just asked for shows at once (pins.js): the order, the Pinned group and the
+    // buttons all go by it.
+    const asked = pins.pending();
+    const core = agents();
+    if (!checking()) this.pinWork(asked, core, now, cx);
+    const raw = pins.drawn(core, asked, now);
     const unread = this.settle(raw, now);
     // A marked idle agent reads as done from here on: its dot, its section, its place.
     let list = raw.map((a) => (a.status === "idle" && unread[a.address] ? { ...a, status: "done", unread: true } : a));
@@ -319,37 +410,50 @@ export default class Agents extends View {
     list = [...pinned, ...rest];
     setAgentOrder(list.map((a) => a.address));
 
+    // Helper folds, as the person chose them (localStorage `helpers.folded`). Until they choose, the
+    // layout's Helpers option decides; a helper that needs you always shows (as sheet-side).
+    const choices = helperChoices();
+    const foldedDefault = layoutOptions().helpers === "folded";
+    const helpersOf = (a, subs) => {
+      const forced = subs.some((s) => kidStatus(s.t, this.listed) === "blocked");
+      return { forced, folded: subs.length > 0 && (choices[a.address] ?? foldedDefault) && !forced };
+    };
+    const toggleHelpers = (a, folded) => (_e, cx) => {
+      cx.stop_propagation();
+      saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
+      cx.notify();
+    };
+
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
-      const r = row(a, i, subs);
-      if (this.folded.has(a.address)) return [r];
+      const helpers = helpersOf(a, subs);
+      const r = row(a, i, subs, helpers);
+      if (helpers.folded) return [r];
       return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
     };
 
-    // The fold chevron; folded, the count too, colored by the most urgent one.
-    const fold = (a, subs) => {
+    // The fold chevron; folded, the count too, colored by the most urgent one. Forced open by a
+    // blocked helper, it is only a sign.
+    const fold = (a, subs, { folded, forced }) => {
       const sts = subs.map((s) => kidStatus(s.t, this.listed));
       const top = sts.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
-      const open = !this.folded.has(a.address);
-      return div()
+      return h_flex()
         .id(`fold-${a.address}`)
-        .h(18)
-        .px(3)
-        .gap(3)
-        .flex()
+        .gap(2)
+        .flex_none()
         .items_center()
-        .rounded(4)
-        .text_size(11)
-        .text_color(open ? t.dim : (t[top] ?? t.dim))
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          open ? this.folded.add(a.address) : this.folded.delete(a.address);
-          cx.notify();
-        })
-        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none())
-        .when(!open, (el) => el.child(String(subs.length)));
+        .text_size(11.5)
+        .text_color(folded ? (t[top] ?? t.dim) : t.dim)
+        .when(!forced, (el) => el
+          .h(18)
+          .px(3)
+          .rounded(4)
+          .cursor_pointer()
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip(folded ? "Show helpers" : "Hide helpers")
+          .on_click(toggleHelpers(a, folded)))
+        .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none())
+        .when(folded, (el) => el.child(String(subs.length)));
     };
 
     // A row reads "space \u00b7 detail": the detail is a tab someone named or the
@@ -371,28 +475,32 @@ export default class Agents extends View {
       if (detail.get(a.address) == null && seen[`${a.space_name}\u0000`] > 1) detail.set(a.address, label(a));
     }
 
-    const row = (a, i, subs = []) => {
-      const pic = icon(a.program, 16, t.foreground);
+    const row = (a, i, subs = [], helpers = { folded: false, forced: false }) => {
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
       if (collapsed) {
-        return h_flex()
+        // A fixed cell centered in the rail (as sheet-side): the rail is wider where window buttons sit above it.
+        const where = hidden ? `${alias.project(a.space_name || "")} · ${alias.label(a.tab_name || "", a.program?.name)}` : `${a.space_name} · ${a.tab_name}`;
+        return h_flex().flex_none().justify_center().child(h_flex()
           .id(`ag-${a.address}`)
+          .w(36)
           .h(26)
-          .mx(6)
-          .px(2)
+          .px(1)
+          .gap(3)
           .rounded(6)
           .flex_none()
           .items_center()
-          .gap(4)
           .when(a.focused, (el) => el.bg(t.selected))
           .hover((s) => s.bg(t.hover))
+          .tooltip(where)
           .on_click(() => run("pane.focus", { pane: a.pane }))
           .on_mouse_down("right", () => this.menu(a))
-          .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1)))
-          .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
+          .child(h_flex().flex_1().min_w(0).justify_end()
+            .child(icon(a.program, 15, t.foreground) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
+          .child(this.status(t, a, true)));
       }
+      const pic = icon(a.program, 15, t.foreground);
       const when = this.since(a);
       const idle = a.status === "idle" && !a.focused;
       const isPinned = a.pinned;
@@ -407,7 +515,7 @@ export default class Agents extends View {
         .tooltip(isPinned ? "Unpin" : "Pin to the top")
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          run("terminal.pin", { terminal: a.address, pinned: !isPinned });
+          pins.toggle(a);
           // The row moves away from under the pointer, and no hover-out comes.
           this.hovered = null;
           cx.notify();
@@ -435,15 +543,14 @@ export default class Agents extends View {
       // Without a space header above (priority, pinned) the row names its space.
       const full = byPriority || isPinned;
       // The ring of an idle agent marks it unread; the dot of a marked one, read again.
-      // A wider target than the dot, in the same room.
+      // A wider target than the dot, in the same room: the mark's 14 px slot.
       const dot = this.status(t, a, byPriority && !isPinned);
       const mark = a.unread || a.status === "idle"
-        ? div()
+        ? h_flex()
           .id(`mark-${a.address}`)
-          .size(19)
+          .size(20)
           .mx(-3)
           .flex_none()
-          .flex()
           .items_center()
           .justify_center()
           .rounded(10)
@@ -460,17 +567,20 @@ export default class Agents extends View {
       // Hide names: what the row says, made up.
       const shownName = !hidden ? name : full && a.space_name ? alias.project(name) : alias.label(name, a.program?.name);
       const shownMore = hidden && more ? alias.label(more, a.program?.name) : more;
+      const shownMachine = hidden && machine ? alias.machine(machine) : machine;
+      const tip = [hidden ? alias.project(a.space_name || "") : a.space_name, shownMore, shownMachine].filter(Boolean).join(" · ");
       return h_flex()
         .id(`ag-${a.address}`)
-        .px(8)
         .h(30)
+        .px(8)
+        .gap(7)
+        .rounded(7)
         .flex_none()
-        .rounded(8)
         .items_center()
-        .gap(9)
         .when(a.focused, (el) => el.bg(t.selected))
-        .cursor_pointer()
         .hover((s) => s.bg(t.hover))
+        .cursor_pointer()
+        .tooltip(tip)
         .on_hover((on, cx) => {
           if (on) this.hovered = a.address;
           else if (this.hovered === a.address) this.hovered = null;
@@ -478,20 +588,17 @@ export default class Agents extends View {
         })
         .on_click(() => run("pane.focus", { pane: a.pane }))
         .on_mouse_down("right", () => this.menu(a))
-        .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
-          .when(subs.length > 0, el => el.on_click((_e, cx) => {
-            cx.stop_propagation();
-            this.folded.has(a.address) ? this.folded.delete(a.address) : this.folded.add(a.address);
-            cx.notify();
-          })).child(pic)))
-        .child(h_flex().flex_1().min_w(0).gap(5).items_center()
-          .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(shownName))
-          .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${shownMore}`))))
-        .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(hidden ? alias.machine(machine) : machine)))
-        .when(subs.length > 0, el => el.child(fold(a, subs)))
+        // The icon folds the helpers too, unless one needs you.
+        .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`).flex_none()
+          .when(subs.length > 0 && !helpers.forced, el => el.on_click(toggleHelpers(a, helpers.folded))).child(pic)))
+        .child(h_flex().flex_1().min_w(0).items_center().gap(5)
+          .child(div().min_w(0).max_w(full && more ? 112 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(shownName))
+          .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${shownMore}`))))
+        .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(shownMachine)))
+        .when(subs.length > 0, el => el.child(fold(a, subs, helpers)))
         .when(this.hovered === a.address, el => el.child(pin))
         .when(this.hovered === a.address && closable, el => el.child(close))
-        .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
+        .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration(now - when))))
         .child(mark);
     };
 
@@ -502,90 +609,91 @@ export default class Agents extends View {
       const r = rankOf(a) || RANK.idle;
       const id = byPriority ? `sec-${r}` : `sp-${a.space}`;
       if (groups.at(-1)?.id === id) groups.at(-1).members.push(a);
-      else groups.push({ id, label: byPriority ? SECTION[r] : hidden ? alias.project(a.space_name || "") : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a] });
+      else groups.push({ id, label: byPriority ? SECTION[r] : hidden ? alias.project(a.space_name || "") : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, idle: byPriority && r === RANK.idle, members: [a] });
     }
 
-    // A group's header; it folds the group. Folded, it says how many and the most urgent state.
+    // A group's header, as sheet-side draws it; it folds the group. Folded, it says how many and the
+    // most urgent state. The Idle section starts folded and remembers whether it is open.
+    const isOpen = (g) => (g.idle ? this.idleOpen : !this.folded.has(g.id));
     const header = (g) => {
-      const open = !this.folded.has(g.id);
+      const open = isOpen(g);
       const top = g.members.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
       return h_flex()
         .id(g.id)
+        .mt(4)
+        .h(26)
         .px(8)
-        .pt(8)
-        .h(30)
+        .gap(7)
         .flex_none()
-        .gap(6)
         .items_center()
-        .text_size(11)
-        .font_medium()
+        .text_size(11.5)
+        .text_color(g.idle ? t.muted : t[g.status] ?? t.dim)
+        .child(div().font_medium().truncate().child(g.label))
+        .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(g.members.length))))
+        .rounded(7)
+        .hover((s) => s.bg(t.hover))
         .cursor_pointer()
-        .hover((s) => s.text_color(t.foreground))
         .on_click((_e, cx) => {
-          open ? this.folded.add(g.id) : this.folded.delete(g.id);
+          if (g.idle) {
+            this.idleOpen = !open;
+            localStorage.setItem("idle.open", String(this.idleOpen));
+          } else if (open) this.folded.add(g.id);
+          else this.folded.delete(g.id);
           cx.notify();
         })
-        .child(div().truncate().text_color(t[g.status] ?? t.dim).child(g.label))
-        .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(g.members.length))))
         .child(div().flex_1())
-        .when(!open, (el) => el
-          .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
-          .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim)));
+        .when(!open && !byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
+        .when(!open || g.idle, (el) => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).flex_none().text_color(t.dim)));
     };
     const rows = collapsed
       ? list.flatMap(withKids)
-      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+      : groups.flatMap((g) => [header(g), ...(isOpen(g) ? g.members.flatMap(withKids) : [])]);
+
+    // Sheet-side's heading: "Agents 12", and grouped by space (no "Needs you" group then), how many need you.
+    const needs = byPriority ? 0 : raw.filter((a) => a.status === "blocked").length;
+    const heading = h_flex()
+      .h(30)
+      .flex_none()
+      .mx(8)
+      .mt(6)
+      .px(8)
+      .items_center()
+      .justify_between()
+      .text_size(11.5)
+      .font_medium()
+      .text_color(t.dim)
+      .child(h_flex().gap(6).items_center().child("Agents")
+        .when(raw.length > 0, (el) => el.child(div().text_color(t.dim).opacity(0.8).child(String(raw.length))))
+        .when(needs > 0, (el) => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "needs" : "need"} you`))))
+      .child(h_flex()
+        .id("ag-sort")
+        .size(26)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(7)
+        .text_color(t.dim)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .cursor_pointer()
+        .tooltip(`Sort agents: ${sort.label}`)
+        .on_click(() => openOverlay({ mod: MOD, kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
+        .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(15).flex_none()));
 
     return v_flex()
       .size_full()
       .min_h(0)
-      .bg(t.chrome)
-      .border_t(1)
-      .border_color(t.border)
       .text_size(13)
-      .when(!collapsed, (el) =>
-        el.child(
-          h_flex()
-            .px(16)
-            .h(41)
-            .pt(14)
-            .pb(5)
-            .flex_none()
-            .items_center()
-            .justify_between()
-            .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
-            .child(
-              div()
-                .id("ag-sort")
-                .text_size(11)
-                .text_color(t.dim)
-                .hover((s) => s.text_color(t.foreground))
-                .on_click(() => openOverlay({ mod: "mark-agents-unread", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
-                .tooltip(`Sort agents: ${sort.label}`)
-                .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
-            ),
-        ),
-      )
+      .when(!collapsed, (el) => el.child(heading))
       .when(list.length === 0 && !collapsed, (el) =>
-        el.child(div().px(12).text_size(12).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
+        el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
+          .tooltip("Older versions and agents inside tmux may not report it.")
+          .child("Agents show up here once they report their status.")),
       )
-      .child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("always").children(rows))
+      .child(v_flex().id("ag-list").flex_1().min_h(0).px(collapsed ? 0 : 8).overflow_y_scrollbar().mode("hover").children(rows))
       .when(collapsed, (el) =>
-        el.child(
-          h_flex()
-            .h(28)
-            .items_center()
-            .justify_center()
-            .child(
-              div()
-                .id("collapse")
-                .text_size(13)
-                .text_color(t.dim)
-                .hover((s) => s.text_color(t.foreground))
-                .on_click(toggleSidebar)
-                .child("»"),
-            ),
-        ),
+        el.child(h_flex().h(28).flex_none().items_center().justify_center()
+          .child(div().id("collapse").text_color(t.dim).hover((s) => s.text_color(t.foreground)).tooltip("Expand sidebar")
+            .on_click(expandSidebar).child("»"))),
       );
   }
 }

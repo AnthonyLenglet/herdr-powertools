@@ -35,6 +35,7 @@ import * as diff from "./diff.js";
 import * as remote from "./remote.js";
 import * as fieldKeys from "./fieldkeys.js";
 import * as previews from "./preview.js";
+import { formatShortcut } from "./shortcut.js";
 
 const MOD = "file-editor";
 // The pane's name while it shows no file.
@@ -89,7 +90,13 @@ function openWeb(url, cx) {
 // At most this many of the find bar's matches are lit in the preview: each is a call in render().
 const LIT_MOST = 300;
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", cjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html", markdown: "md", mdx: "md" };
-
+// The step a task begun in render() waits before it does anything: out of the draw, and
+// still this pane's. Not `await null`: that continuation waits in the one job queue every mod
+// shares, and runs in whichever view's drain comes first, under that mod's scope. What it then
+// makes (a file's EditorState, a task) belongs to that mod and is released when that mod
+// reloads, and localStorage goes to that mod's store. A sleep is resumed in this task's own.
+// A task begun by a click (sourceLink()) waits the same step, to keep one rule.
+const step = cx => cx.sleep(0);
 
 const base = path => path.slice(path.lastIndexOf("/") + 1);
 const same = (a, b) => Boolean(a && b) && a.start === b.start && a.end === b.end;
@@ -99,13 +106,8 @@ const tint = (color, alpha) => (/^#[0-9a-f]{6}$/i.test(color ?? "") ? color + al
 // The editor's indent for a text (edit.indent()).
 const indentOf = d => edit.indent(d.text, d.name);
 
-// "cmd-shift-z" as a Mac shows it: "⇧⌘Z".
-const SIGN = { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘" };
-const KEY = { up: "↑", down: "↓", left: "←", right: "→", enter: "↩", escape: "Esc" };
-function keyLabel(chord) {
-  const parts = chord.split("-"), key = parts.pop() || "-";
-  return ["ctrl", "alt", "shift", "cmd"].filter(m => parts.includes(m)).map(m => SIGN[m]).join("") + (KEY[key] ?? (key.length === 1 ? key.toUpperCase() : key));
-}
+// A key as Herdr's own labels write it ("cmd-shift-z": "⇧⌘Z" on a Mac, "Super ⇧ Z" elsewhere).
+const keyLabel = chord => formatShortcut(chord, app()?.platform === "macos");
 // What a control says when pointed at: what it does, and the key bound to it.
 function hint(text, command) {
   const bound = keys().find(k => k.action === `${MOD}.${command}` && !k.keys.includes(" "));
@@ -145,14 +147,14 @@ export default class FileEditor extends View {
       input.on("blur", (_e, cx) => { if (this.find.focused === name) this.find.focused = null; cx.notify(); });
     }
     this.restore(cx);
+    // Background work: not in a check, which would leave the loop and the timer stranded.
+    if (checking()) return;
     cx.spawn(async cx => {
       for (;;) { const command = await nextCommand(); this.command(command, cx); cx.notify(); }
     });
     // A file on another machine is read again when its tab is shown, not on a timer.
-    if (!checking()) {
-      previews.prune();
-      cx.timer.every(LOOK_TICK, cx => this.poll(cx));
-    }
+    previews.prune();
+    cx.timer.every(LOOK_TICK, cx => this.poll(cx));
   }
 
   // The timed look at the file shown. Not while Herdr is not the active app; the first tick
@@ -1030,7 +1032,7 @@ export default class FileEditor extends View {
   requests(cx) {
     if (shared(TAB_ACTION)?.editor === this.editor) {
       cx.spawn(async cx => {
-        await null;
+        await step(cx);
         const action = shared(TAB_ACTION);
         if (action?.editor !== this.editor) return;
         setShared(TAB_ACTION, null);
@@ -1043,7 +1045,7 @@ export default class FileEditor extends View {
       this.seen.open = o.at;
       // Begun in the draw: it waits one step, or what it starts (a timer, a draw) is refused.
       cx.spawn(async cx => {
-        await null;
+        await step(cx);
         if (shared(OPEN)?.at === o.at) setShared(OPEN, null);
         if (Date.now() - o.at < FRESH) this.load({ path: o.path, on: o.on ?? null, select: o.select ?? null, temporary: o.temporary === true }, cx);
         cx.notify();
@@ -1063,7 +1065,7 @@ export default class FileEditor extends View {
           if (d.csvEdit && kind !== d.kind) {
             const editing = d.csvEdit;
             cx.spawn(async cx => {
-              await null;
+              await step(cx);
               if (this.docs.includes(d) && d.csvEdit === editing) this.finishCsv(d, cx);
               cx.notify();
             });
@@ -1088,7 +1090,7 @@ export default class FileEditor extends View {
     const now = this.doc()?.id ?? "";
     if (!this.tab || now === this.told) return;
     this.told = now;
-    cx.spawn(async () => { const d = this.doc(); this.told = d?.id ?? ""; this.say(d); await null; this.name(d); });
+    cx.spawn(async cx => { const d = this.doc(); this.told = d?.id ?? ""; this.say(d); await step(cx); this.name(d); });
   }
 
   // The pane is named after the file it shows (its header says so), and TITLE with none: a mod
@@ -1259,7 +1261,7 @@ export default class FileEditor extends View {
         .child(this.button(t, "fe-find-shut", "×", hint("Close", "escape"), () => this.closeFind())))
       .when(Boolean(part), el => el.child(h_flex().id("fe-find-line").ml(26).pl(4).pr(4).h(22).gap(10).items_center().rounded(5).cursor_pointer().text_size(11.5)
         .hover(s => s.bg(t.hover))
-        .tooltip(d.preview ? "Go to this line in the text, with the keyboard there (⌘↩)" : "Go to this line, with the keyboard in the text (⌘↩)")
+        .tooltip(`${d.preview ? "Go to this line in the text, with the keyboard there" : "Go to this line, with the keyboard in the text"} (${keyLabel("secondary-enter")})`)
         .on_click((_e, cx) => { this.goTo(cx); cx.notify(); })
         .child(div().flex_none().text_color(t.accent).child(`Go to line ${at.line}`))
         .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_color(t.muted)
@@ -1268,7 +1270,7 @@ export default class FileEditor extends View {
           .child(div().flex_1().min_w(0).truncate().child(part.after)))))
       .when(f.replacing && can, el => el.child(h_flex().gap(4).items_center().pl(28)
         .child(field(this.to, "to"))
-        .child(this.button(t, "fe-find-one", "Replace", "Replace this match, and go to the next (↩)", () => this.replaceOne(), { off: !n }))
+        .child(this.button(t, "fe-find-one", "Replace", `Replace this match, and go to the next (${keyLabel("enter")})`, () => this.replaceOne(), { off: !n }))
         .child(this.button(t, "fe-find-all", "Replace all", "Replace every match", () => this.replaceAll(), { off: !n }))));
   }
 
@@ -1559,7 +1561,7 @@ export default class FileEditor extends View {
     this.linkPress = null;
     if (press?.doc !== d || !linkModifier(e) || Math.hypot(e.position.x - press.x, e.position.y - press.y) > 5) return;
     cx.spawn(async cx => {
-      await null;
+      await step(cx);
       if (this.doc() !== d || d.preview || !d.state) return;
       const selection = d.state.selected_range();
       if (selection.start !== selection.end) return; // a drag is not a link click
@@ -1578,7 +1580,7 @@ export default class FileEditor extends View {
     if (this.csvDrag && (this.csvDrag.doc !== d || d.kind !== "csv" || !d.preview)) this.csvDrag = null;
     if (d?.needsLook) {
       d.needsLook = false;
-      cx.spawn(async cx => { await null; this.look(d, cx); this.head(d, cx); });
+      cx.spawn(async cx => { await step(cx); this.look(d, cx); this.head(d, cx); });
     }
     const empty = text => v_flex().id("fe-empty").flex_1().min_h(0).items_center().justify_center().p(24).text_size(13).text_color(t.dim)
       .on_mouse_down("left", () => this.handle.focus()).child(text);

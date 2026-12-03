@@ -6,7 +6,7 @@ Keep your agents, their code and the change you are reviewing in one Herdr windo
 
 ## What you see
 
-Start with a 268 px left sidebar. Under the window chrome put a 62 px usage widget, then spaces grouped into folders and the Agents list. Keep the 42 px tab bar above the work area. Terminal and mod panes have a 30 px header, an 8 px gap and a softer background when inactive. A resizable 368 px panel on the right switches among Files, Git and Search. A 28 px status bar runs under the work area.
+Start from Herdr's 0.1.19 look: tab, pane header and program are one rounded sheet whose color follows the program. The 268 px left sidebar has the fold button on top, a 62 px usage widget, spaces grouped into folders, the Agents list with its count, and the machine menu at the bottom. The 46 px tab bar's active tab joins the sheet. Terminal and mod panes have a 32 px header with the folder and branch, and a softer background when inactive. A resizable 368 px panel on the right of the sheet switches among Files, Git and Search, drawn bare. A 28 px status bar runs under the sheet. Settings › Look offers Herdr's own options for the layout (pane gaps, the sidebar button, space marks and helpers) and a switch for the Box Dashboard lamp, which stays off without that private mod.
 
 ## How it behaves
 
@@ -17,7 +17,7 @@ Start with a 268 px left sidebar. Under the window chrome put a 62 px usage widg
 
 ## Built from
 
-Install the mod packages under `packages/`, then install `layouts/herdr-powertools.json` and merge the root `keys.json`. Follow the full install in the [README](README.md). Keep Herdr's `workspace-chrome`, its block IDs and its active-tab content. Replace the Spaces, Agents, Tabs, pane header, Status, Files and Changes mod references as shown in the layout. Add the usage block, the search child and its always-present zero-height key receiver. Register `editor-links` at the layout root. Install `powertools-settings` for the preferences dialog in the command palette. The status row includes Spotify Mini, Back and Forward and the Quick Actions launcher. The individual Power Tools recipes under `packages/` describe each part, its dependencies and its acceptance checks.
+Install the mod packages under `packages/`, then install `layouts/herdr-powertools.json` and merge the root `keys.json`. Follow the full install in the [README](README.md). Start from Herdr's `main` layout of 0.1.19, keeping its block IDs, options and active-tab content. Replace the sidebar top and foot, Spaces, Agents, Tabs, pane header, Files and Changes mod references as shown in the layout, and add the status row in place of the empty bottom margin. Add the usage block, the search child and its always-present zero-height key receiver. Register `editor-links` at the layout root. Install `powertools-settings` for the preferences dialog in the command palette. The status row includes Spotify Mini, Back and Forward and the Quick Actions launcher. The individual Power Tools recipes under `packages/` describe each part, its dependencies and its acceptance checks.
 
 ## Watch out
 

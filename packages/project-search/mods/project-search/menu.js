@@ -21,7 +21,7 @@ const ICON = {
 // Rows: { label, icon, act(cx), rule? (a line above) } and { section } (a heading, not a choice).
 function rows(m, apps) {
   if (!m.path) return [];
-  const target = { panel: m.panel, revision: m.revision, root: m.root, on: m.on, path: m.path, id: m.id ?? null }, abs = `${m.root}/${m.path}`;
+  const target = { panel: m.panel, revision: m.revision, root: m.root, on: m.on, path: m.path, id: m.id ?? null }, abs = ops.under(m.root, m.path);
   const out = [{ section: m.id ? `${ops.base(m.path)} · line ${m.line}` : ops.base(m.path) }];
   out.push({ label: "Open in Editor", icon: "open", act: () => ops.request({ op: "open", ...target }) });
   for (const { id, label } of external.choices(apps, { path: abs })) {

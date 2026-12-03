@@ -36,7 +36,7 @@ gh api "repos/herdrdev/herdr-core/contents/CHANGELOG.md?ref=v<core installed>" -
 gh api "repos/herdrdev/herdr-core/compare/v<core start>...v<core installed>" > <scratch>/core-compare.json
 ```
 
-A compare lists at most 300 files and gives no warning when it cuts. If `jq '.files|length'` says 300, use a local diff of the upstream tags in the scratchpad for the full file list and patches.
+A compare lists at most 300 files and gives no warning when it cuts. If `jq '.files|length'` says 300, use a local diff of the upstream tags in the scratchpad for the full file list and patches (`git clone --filter=blob:none`, then `git diff -M --name-status v<start> v<installed>`: 0.1.19 changed 600 files).
 
 Done when: start, installed, core start, core installed, and every version between them (the `## [x.y.z]` headings of each changelog) are named.
 
@@ -68,11 +68,14 @@ The clones, copied from a shipped file (`rg -l cloned_from packages/*/mods/*/mod
 | `spaces-sidebar` | `defaults/mods/spaces/main.js` | `mods/spaces/main.js` |
 | `mark-agents-unread` | `defaults/mods/agents/main.js` | `mods/agents/main.js` |
 | `file-explorer` | `defaults/mods/files/main.js` | `mods/files/main.js` |
-| `tabs-names` | `defaults/mods/tabs/main.js` | `mods/tabs/main.js` |
-| `pane-names` | `defaults/mods/pane/main.js` | `mods/pane/main.js` |
+| `tabs-names` | `defaults/mods/sheet-tabs/main.js` (since 0.1.19; `tabs` before) | `mods/sheet-tabs/main.js` |
+| `pane-names` | `defaults/mods/sheet-pane/main.js` (since 0.1.19; `pane` before) | `mods/sheet-pane/main.js` |
+| `side-names` | `defaults/mods/sheet-side/` (every file) | `mods/sheet-side/` |
 | `hide-names` | `defaults/mods/workspace-status/main.js` | `mods/workspace-status/main.js` |
 | `toast-names` | `defaults/mods/toast/main.js` | `mods/toast/main.js` |
 | `herdr-powertools` | `defaults/layouts/main.json` | `layouts/main.json` |
+
+`spaces-sidebar` and `mark-agents-unread` were cloned from `spaces` and `agents`, which `main` no longer uses since 0.1.19. Diff their successors too, `defaults/mods/sheet-side/spaces.js` and `agents.js`: those carry Herdr's fixes and new features for the same lists.
 
 For each original, also follow changes in its manifest, imported helpers and copied assets. Check renamed or removed shipped assets against their consumers in `packages/`, including paths to icons a mod loads directly from Herdr.
 
@@ -103,7 +106,7 @@ Done when: every item of every version in both ranges appears in the report exac
 
 The changelog misses things. 0.1.17 changed how a `keys.json` section name is read without saying so, and broke every `> Input` section. Read the diff (`jq -r '.files[] | select(.filename=="<file>") | .patch' <scratch>/compare.json`) of every file in the compare that is:
 
-- under `defaults/`, `docs/` or `vendor/gpui-kit/`. This includes `defaults/AGENTS.md`, `defaults/herdr.d.ts` and `vendor/gpui-kit/crates/shell/src/typings.rs` (the API and its types: `gpui-kit.d.ts` is written from it), the time limits in `engine/quickjs/sandbox.rs` and `scheduler.rs`, the mods other mods call (`worktree`, opened by `spaces-sidebar/menu.js`) or stand beside (`tabs`), and `defaults/keys*.json`. The owner's `keys.json` is edited, so new default keys never reach it: report every one.
+- under `defaults/`, `docs/`, `api/`, `crates/herdr-shell/` or `vendor/gpui-kit/`. This includes `defaults/AGENTS.md`, `defaults/herdr.d.ts` and `crates/herdr-shell/src/typings.rs` (the API and its types: `gpui-kit.d.ts` is written from it; the script bridge was `vendor/gpui-kit/crates/shell` before 0.1.19), the time limits in `crates/herdr-shell/src/engine/quickjs/sandbox.rs` and `scheduler.rs`, the mods other mods call (`worktree`, opened by `spaces-sidebar/menu.js`) or stand beside (`sheet-tabs`, `sheet-side`, `sheet-pane`), and `defaults/keys*.json`. Start with `git diff v<start> v<installed> -- api/released/`: since 0.1.19 Herdr locks the mod API there, so a change in it is a change to what mods can call. Also read `vendor/PATCHES.md`, Herdr's ledger of the behaviour it keeps on purpose when it updates GPUI and gpui-base. The owner's `keys.json` is edited, so new default keys never reach it: report every one.
 - `src/keys.rs`, `src/mods.rs`, `src/mod_files.rs`, `src/links.rs`, `src/window.rs`, or under `vendor/gpui-pre/src/`.
 - elsewhere if it implements a dependency in the mod notes. Trace both the existing workaround and any new API that could retire it. Examples include terminal side-button routing for Back and Forward, file drops and folder watches for File Explorer, cancellation of `exec` for Project Search, content-sized cards for `toast-names`, and command delivery to the status and dialog copies of Spotify Mini.
 
