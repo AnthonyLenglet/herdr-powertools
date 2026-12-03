@@ -770,6 +770,15 @@ export default class FileEditor extends View {
       if (next) next.needsLook = true;
     }
     this.store();
+    if (drop.size && !this.docs.length && !this.closing) this.leave();
+  }
+
+  // The last file tab closed: the pane goes with it, as an editor group does in VS Code. Not
+  // when it is its Herdr tab's only pane, since closing that pane would close the tab.
+  leave() {
+    const here = panes().filter(p => p.tab === this.tab);
+    const me = here.find(p => p.mod === MOD);
+    if (me && here.length > 1) run("pane.close", { pane: me.pane });
   }
 
   releaseDoc(d) {
