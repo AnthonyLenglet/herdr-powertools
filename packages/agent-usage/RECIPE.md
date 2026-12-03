@@ -16,7 +16,7 @@ Hover either widget row to show its forecast in the shared bottom line. On point
 
 ## Built from
 
-Install `mods/agent-usage/` and merge the package keys. Put `{"mod":"agent-usage","props":{"role":"side"}}` in the sidebar block. The dialog also opens from the palette. Run the Node 18+ collector through Herdr on each machine. Read Claude transcripts and costs, Codex sessions and the optional Claude statusline usage cache. Count dev containers under their projects via Docker. Keep daily totals and weekly readings in `~/.local/state/herdr-usage/` on each machine.
+Install `mods/agent-usage/` and merge the package keys. Put `{"mod":"agent-usage","props":{"role":"side"}}` in the sidebar block. The dialog also opens from the palette. Run the Node 18+ collector through Herdr on each machine. Read Claude transcripts and costs, Codex sessions and the optional Claude statusline usage cache. Count dev containers under their projects via Docker unless shared `agent-usage.collectDevcontainers` is false. When disabled, skip Docker entirely and leave saved container history out of the figures without deleting it. Keep daily totals and weekly readings in `~/.local/state/herdr-usage/` on each machine.
 
 ## Watch out
 
@@ -24,4 +24,4 @@ The small widget reads limit figures directly. Keep the full collector out of it
 
 ## Done when
 
-Opening the widget shows the same run-out time as the sidebar. Selecting a project changes the totals and breakdowns. A machine without Node can be unavailable while readings from the other machines stay visible.
+Opening the widget shows the same run-out time as the sidebar. Selecting a project changes the totals and breakdowns. A machine without Node can be unavailable while readings from the other machines stay visible. A Docker failure leaves host stats intact and shows a warning per machine. When Power Tools Settings is installed, one link below the warnings opens its Agent Usage section.

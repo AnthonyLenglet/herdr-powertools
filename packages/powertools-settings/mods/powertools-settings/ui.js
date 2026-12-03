@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, Textarea } from "gpui-base";
 
-export const icon = (name, size) => svg(`mods/${name === "up" || name === "down" ? "powertools-settings" : "workspace-chrome"}/${name}.svg`).size(size).flex_none();
+export const icon = (name, size) => svg(`mods/${["up", "down", "usage"].includes(name) ? "powertools-settings" : "workspace-chrome"}/${name}.svg`).size(size).flex_none();
 
 export function button(t, id, label, action, glyph, primary = false) {
   const b = h_flex().id(id).h(28).flex_none().items_center().justify_center().rounded(7)

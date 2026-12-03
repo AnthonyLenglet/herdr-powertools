@@ -6,8 +6,9 @@ import { button, icon, input, row, toggle } from "./ui.js";
 
 const FILE = "external-apps.json";
 const DIR = "quick-actions.scriptDir", TIMEOUT = "quick-actions.timeoutMin";
+const COLLECT_DEVCONTAINERS = "agent-usage.collectDevcontainers";
 const DEFAULT_DIR = "~/.config/herdr-app/data/quick-actions/scripts";
-const sections = { apps: ["External Apps", "layers"], quick: ["Quick Actions", "terminal"] };
+const sections = { apps: ["External Apps", "layers"], quick: ["Quick Actions", "terminal"], usage: ["Agent Usage", "usage"] };
 const osNames = { macos: "macOS", linux: "Linux", windows: "Windows" };
 const message = err => String(err?.message ?? err);
 const effectiveTimeout = () => Number(shared(TIMEOUT)) > 0 ? Number(shared(TIMEOUT)) : 30;
@@ -16,7 +17,7 @@ export default class PowerToolsSettings extends View {
   init(_p, cx) {
     const p = props() ?? {};
     this.overlay = p.overlay;
-    this.section = p.section === "quick" ? "quick" : "apps";
+    this.section = Object.hasOwn(sections, p.section) ? p.section : "apps";
     this.handle = cx.focus_handle();
     this.handle.focus();
     this.platform = window()?.platform ?? "macos";
@@ -181,6 +182,14 @@ export default class PowerToolsSettings extends View {
       .when(Boolean(this.quickError), el => el.child(div().pt(8).text_size(13).text_color(t.blocked).child(this.quickError)));
   }
 
+  usage(t) {
+    const on = shared(COLLECT_DEVCONTAINERS) !== false;
+    return row(t, "Collect devcontainer usage",
+      "Use Docker to find Claude Code and Codex sessions on this computer and connected machines. Changes apply on the next Agent Usage refresh.",
+      toggle(t, "collect-devcontainers", on ? "Turn off devcontainer usage collection" : "Turn on devcontainer usage collection", on,
+        () => setShared(COLLECT_DEVCONTAINERS, shared(COLLECT_DEVCONTAINERS) === false)));
+  }
+
   render() {
     const t = theme();
     const nav = v_flex().w(this.compact ? 48 : 206).h_full().flex_none().p(8).gap(3).border_r(1).border_color(t.border)
@@ -197,6 +206,7 @@ export default class PowerToolsSettings extends View {
       .child(h_flex().items_center().child(div().flex_1().text_size(21).font_semibold().child(sections[this.section][0]))
         .child(button(t, "close-settings", "Close settings", () => closeOverlay(this.overlay), "x")));
     if (this.section === "quick") body.child(this.quick(t));
+    else if (this.section === "usage") body.child(this.usage(t));
     else {
       if (this.error) body.child(row(t, "External apps could not be saved or loaded", this.error,
         button(t, "reload-apps", "Reload", cx => this.load(cx))));

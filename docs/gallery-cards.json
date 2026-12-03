@@ -58,7 +58,7 @@
     ]
   },
   "powertools-settings": {
-    "caption": "Choose external apps and configure background jobs.",
+    "caption": "Set up external apps, Quick Actions and Agent Usage.",
     "shots": [
       {"crop": [180, 60, 1318, 600], "at": [578, 193], "width": 786}
     ]

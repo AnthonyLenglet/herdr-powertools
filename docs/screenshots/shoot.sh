@@ -178,6 +178,9 @@ s_settings() {
   req '[{"overlay":{"mod":"powertools-settings","kind":"dialog","width":880,"props":{"section":"quick"}}}]' 3
   shot settings-quick
   h overlay.close
+  req '[{"overlay":{"mod":"powertools-settings","kind":"dialog","width":880,"props":{"section":"usage"}}}]' 3
+  shot settings-usage
+  h overlay.close
 }
 
 s_spotify() {

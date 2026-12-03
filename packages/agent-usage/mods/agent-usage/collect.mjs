@@ -9,6 +9,7 @@
 //   --no-state      read and write no history
 //   --no-rg         don't use ripgrep even when it is on PATH
 //   --now <ms>      the time to count days from (tests)
+//   --no-devcontainers  skip Docker and show only host usage, without removing container history
 //   --docker-timeout <ms>  how long docker may take to answer (default 3000; a copy gets 10 times that)
 //   --pretty        indent the JSON
 //   --limits        only Claude's limits (the statusline's file and limits.json): the sidebar
@@ -108,7 +109,7 @@ const CODEX_NEEDLES = ['"type":"session_meta"', '"type":"turn_context"', '"type"
 // ---------------------------------------------------------------- arguments
 
 function parseArgs(argv) {
-  const o = { home: null, state: undefined, rg: true, now: null, pretty: false, help: false, limits: false, dockerTimeout: 3000 };
+  const o = { home: null, state: undefined, rg: true, now: null, pretty: false, help: false, limits: false, devcontainers: true, dockerTimeout: 3000 };
   for (let i = 0; i < argv.length; i++) {
     let a = argv[i];
     let inline = null;
@@ -124,6 +125,7 @@ function parseArgs(argv) {
     else if (a === '--no-state') o.state = null;
     else if (a === '--no-rg') o.rg = false;
     else if (a === '--now') { o.now = Number(val()); if (!Number.isFinite(o.now)) throw new Error('--now needs a number of ms'); }
+    else if (a === '--no-devcontainers') o.devcontainers = false;
     else if (a === '--docker-timeout') { o.dockerTimeout = Number(val()); if (!Number.isFinite(o.dockerTimeout) || o.dockerTimeout <= 0) throw new Error('--docker-timeout needs a number of ms'); }
     else if (a === '--pretty') o.pretty = true;
     else if (a === '--limits') o.limits = true;
@@ -1474,7 +1476,7 @@ function cmp(a, b) {
   return 0;
 }
 
-const HELP = `usage: node collect.mjs [--home <dir>] [--state <dir> | --no-state] [--no-rg] [--now <ms>] [--docker-timeout <ms>] [--pretty] [--limits]\n`;
+const HELP = `usage: node collect.mjs [--home <dir>] [--state <dir> | --no-state] [--no-rg] [--now <ms>] [--no-devcontainers] [--docker-timeout <ms>] [--pretty] [--limits]\n`;
 
 async function main(argv) {
   const t0 = Date.now();
@@ -1509,7 +1511,7 @@ async function main(argv) {
   const sources = findSources(home);
   const col = new Collector();
   const useRg = opt.rg && hasRg();
-  const containers = readContainers(stateDir, opt.dockerTimeout); // runs while the host is scanned
+  const containers = opt.devcontainers ? readContainers(stateDir, opt.dockerTimeout) : null; // runs while the host is scanned
   if (useRg) {
     const owner = (file) => sources.find((s) => s.roots.some((r) => file.startsWith(r + path.sep)));
     const run = (agent, needles) => {
@@ -1531,7 +1533,7 @@ async function main(argv) {
     }
   }
   const dk = await containers;
-  for (const s of dk.sources) {
+  for (const s of dk?.sources ?? []) {
     s.id = sources.length;
     sources.push(s);
     for (const f of s.files) {
@@ -1551,6 +1553,11 @@ async function main(argv) {
     try { ({ rows, sessions } = history(stateDir, res, limits, codex, now)); } catch (e) {
       process.stderr.write(`collect: history not kept: ${e.message}\n`);
     }
+  }
+  // Hide previously collected container usage from the answer, not from the saved history.
+  if (!opt.devcontainers) {
+    rows = rows.filter((r) => r.where !== 'container');
+    sessions = sessions.filter((s) => s.where !== 'container');
   }
   if (limits) delete limits.obs;
   // Codex's estimates, from history's rows too, never kept there.
@@ -1583,11 +1590,10 @@ async function main(argv) {
       bad: col.bad,
       sources: [
         ...sources.filter((s) => s.files.length).map((s) => ({ agent: s.agent, where: s.where, box: s.box, files: s.files.length, bytes: s.bytes, ...(s.via ? { via: s.via } : {}) })),
-        ...dk.entries,
+        ...(dk?.entries ?? []),
       ],
       // "ok", "absent" (no docker on PATH), "timeout", or the first line of docker's error
-      docker: dk.status,
-      dockerMs: dk.ms,
+      ...(dk ? { docker: dk.status, dockerMs: dk.ms } : {}),
     },
     limits: { claude: limits, codex },
     rows,

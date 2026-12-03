@@ -29,7 +29,7 @@
 
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { exec, readTextFile, writeTextFile, home, appHome, checking, machines, spaces, panes, agents, theme, settings, shared, setShared, run, props, nextCommand, closeOverlay, window as app } from "herdr";
+import { exec, readTextFile, writeTextFile, home, appHome, checking, machines, spaces, panes, agents, theme, settings, shared, setShared, run, props, nextCommand, openOverlay, closeOverlay, window as app } from "herdr";
 import { prepare, weekView, rangeView, yearView, burning, tokens, weekSpan, RANGES, WEEKDAYS, MONTHS, SCRATCH_KEY, YEAR_WEEKS, COLORS, TOP, shiftDay } from "./reduce.js";
 import { HOUR_MS, localMidnight, nextLocalMidnight, usableStart, WEEK_MS, evenAt } from "./pace.js";
 import { verdict, limitBlock, paceWords, levelColor, dayWord, clock, dur, dryAt, byDanger, shortWhen as whenShort } from "./limits.js";
@@ -39,6 +39,8 @@ import * as alias from "./alias.js";
 const HERE = () => `${appHome()}/mods/agent-usage`;
 const SNAPSHOT = () => `${home()}/.local/state/herdr-usage/view.json`;
 const SNAPSHOT_V = 6;
+const collectDevcontainers = () => shared("agent-usage.collectDevcontainers") !== false;
+const SETTINGS_MOD = "powertools-settings";
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 // Collected again while open, only while Herdr is the active app: every EVERY, or every
 // EVERY_BUSY while an agent is working.
@@ -246,6 +248,10 @@ export default class Usage extends View {
     if (checking()) return;
     cx.timer.after(300, () => this.handle.focus());
     cx.spawn(async (cx) => {
+      this.hasSettings = await readTextFile(`${appHome()}/mods/${SETTINGS_MOD}/mod.json`).then(text => text != null, () => false);
+      cx.notify();
+    });
+    cx.spawn(async (cx) => {
       await this.restore(cx);
       cx.notify();
       await this.collect(cx);
@@ -279,7 +285,15 @@ export default class Usage extends View {
       const text = await readTextFile(SNAPSHOT());
       this.snapText = text;
       const s = text ? JSON.parse(text) : null;
-      if (s?.v === SNAPSHOT_V && s.weeks && s.ranges) { this.snap = s; this.folds = this.cleanFolds(s.folds); this.version++; this.rising(cx); }
+      if (s?.v !== SNAPSHOT_V || !s.weeks || !s.ranges) return;
+      this.folds = this.cleanFolds(s.folds);
+      this.localTz = s.tz;
+      // Older snapshots include containers by default. Don't flash stale totals or warnings
+      // from the other setting while the first collection runs.
+      if ((s.collectDevcontainers !== false) !== collectDevcontainers()) return;
+      this.snap = s;
+      this.version++;
+      this.rising(cx);
     } catch { /* none, or unreadable: the first collection writes it */ }
   }
 
@@ -308,8 +322,10 @@ export default class Usage extends View {
     const t0 = Date.now();
     try {
       const dir = HERE();
-      const tz = this.snap?.tz ?? null;
-      const local = exec("node", [`${dir}/collect.mjs`], { timeout: COLLECT_TIMEOUT })
+      const tz = this.localTz ?? null;
+      const withDevcontainers = collectDevcontainers();
+      const flags = withDevcontainers ? [] : ["--no-devcontainers"];
+      const local = exec("node", [`${dir}/collect.mjs`, ...flags], { timeout: COLLECT_TIMEOUT })
         .then((r) => ({ machine: null, r }), (e) => ({ machine: null, error: String(e?.message ?? e) }));
       // The other machines' rows are given this Mac's time zone (TZ), so their days and hours
       // line up with these. Their history is kept there, in their own state folder.
@@ -320,7 +336,7 @@ export default class Usage extends View {
         try {
           script ??= readTextFile(`${dir}/collect.mjs`);
           const text = await script;
-          const args = ["--input-type=module", "-e", text, "--"];
+          const args = ["--input-type=module", "-e", text, "--", ...flags];
           const r = tz ? await exec("env", [`TZ=${tz}`, "node", ...args], { on: m.name, timeout: COLLECT_TIMEOUT })
             : await exec("node", args, { on: m.name, timeout: COLLECT_TIMEOUT });
           return { machine: m.name, r };
@@ -374,12 +390,13 @@ export default class Usage extends View {
       const took = { run: tRun - t0, parse: tParse - tRun, reduce: tReduce - tParse, rows: data.rows.length, render: this.drawMost };
       const lx = data.codex;
       const snap = {
-        v: SNAPSHOT_V, at: now, tz: data.tz, weeks, claims,
+        v: SNAPSHOT_V, at: now, tz: data.tz, collectDevcontainers: withDevcontainers, weeks, claims,
         codex: lx ? { at: lx.at, plan: lx.plan ?? null, primary: lx.primary ?? null, secondary: lx.secondary ?? null } : null,
         ranges, year, projects, machines: status,
         blocked: data.blocked, docker: data.docker, hasTop: data.top.length > 0, recent: burn, took, folds: this.folds,
       };
       this.data = data;
+      this.localTz = data.tz;
       this.cache = new Map(RANGES.map((r) => [`${r.id}|`, ranges[r.id]]));
       this.pending.clear();
       this.snap = snap;
@@ -1582,6 +1599,14 @@ export default class Usage extends View {
       el.child(div().text_size(LABEL).text_color(t.dim).mt(2).child(`${this.machineName(m)}: ${v === "timeout" ? "Docker did not answer" : `Docker failed: ${v}`}`));
     }
     if (!docker.length && this.snap.blocked) el.child(div().text_size(LABEL).text_color(t.dim).mt(2).child("OrbStack did not answer"));
+    if (this.hasSettings && (docker.length || this.snap.blocked)) {
+      el.child(v_flex().mt(6).gap(3).text_size(LABEL)
+        .child(div().text_color(t.muted).child("Don’t use devcontainers for Claude Code or Codex? Turn off Collect devcontainer usage in Power Tools Settings → Agent Usage."))
+        .child(div().id("usage-open-settings").self_start().text_color(t.accent).cursor_pointer()
+          .hover(s => s.text_color(t.foreground))
+          .on_click(() => openOverlay({ mod: SETTINGS_MOD, kind: "dialog", width: 880, props: { section: "usage" } }))
+          .child("Open settings")));
+    }
     if (rv.sub !== null && rv.sub !== undefined) {
       el.child(h_flex().flex_none().mt(4).text_size(BODY).text_color(t.muted)
         .child(div().child("Subagents: "))

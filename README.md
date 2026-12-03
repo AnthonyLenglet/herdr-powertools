@@ -24,7 +24,7 @@ Each feature has a page with everything it does: every key, limit and edge case.
 | [File Editor](docs/file-editor.md) | Edit and preview files in a pane, also from a path Cmd-clicked in a terminal | `file-editor`, `editor-links` |
 | [Project Search](docs/project-search.md) | Search and replace in every file of the project | `project-search` |
 | [Back and Forward](docs/back-forward.md) | Return to the tab and pane you left | `back-and-forward` |
-| [Power Tools Settings](docs/powertools-settings.md) | Configure external apps and Quick Actions from the command palette | `powertools-settings` |
+| [Power Tools Settings](docs/powertools-settings.md) | Configure external apps, Quick Actions and Agent Usage from the command palette | `powertools-settings` |
 | [Quick Actions](docs/quick-actions.md) | Run saved commands for the current project | `quick-actions` |
 | [Spotify Mini](docs/spotify-mini.md) | Control the Mac's Spotify player, open a song to save it and open pinned playlists | `spotify-mini` |
 | [Go to File](docs/go-to-file.md) | Any file of the project, by some of its name | `go-to-file` |

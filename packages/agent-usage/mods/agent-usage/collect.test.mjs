@@ -25,6 +25,10 @@ const R = process.env.FAKE_DOCKER_ROOT || '/nonexistent';
 const args = process.argv.slice(2);
 if (process.env.FAKE_DOCKER_HANG) { setInterval(() => {}, 1000); return; }
 try { fs.appendFileSync(path.join(R, 'log'), JSON.stringify(args) + '\\n'); } catch {}
+if (process.env.FAKE_DOCKER_DOWN) {
+  process.stderr.write('Cannot connect to the Docker daemon\\n');
+  process.exit(1);
+}
 let cs = [];
 try { cs = JSON.parse(fs.readFileSync(path.join(R, 'containers.json'), 'utf8')); } catch {}
 const byId = (id) => cs.find((c) => c.id === id || c.id.startsWith(id));
@@ -744,6 +748,36 @@ test('docker absent, or not answering, leaves the host part as it was', () => {
     assert.equal(hung.took.docker, 'timeout');
     assert.equal(pick(hung.rows, { where: 'container' }).length, 0);
   }
+});
+
+test('host-only collection skips Docker in both launch modes and preserves hidden container history', () => {
+  const h = makeHome();
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-state-'));
+  const flags = ['--state', state, '--now', String(NOW + 14 * 86400000)];
+  const enabled = run(h.home, flags);
+  assert.equal(enabled.took.docker, 'ok');
+  for (const key of ['rows', 'sessions']) assert.ok(pick(enabled[key], { where: 'container' }).length);
+
+  const history = path.join(state, 'history.json');
+  const saved = fs.readFileSync(history, 'utf8');
+  const cached = path.join(state, 'containers', h.cid(1) + '.json');
+  const cachedText = fs.readFileSync(cached, 'utf8');
+  const down = { FAKE_DOCKER_DOWN: '1' };
+  assert.equal(run(h.home, flags, 'file', down).took.docker, 'Cannot connect to the Docker daemon');
+  dockerLog(h);
+
+  for (const mode of ['file', 'eval']) {
+    const disabled = run(h.home, [...flags, '--no-devcontainers'], mode, down);
+    assert.deepEqual(dockerLog(h), []);
+    assert.ok(!('docker' in disabled.took));
+    for (const key of ['rows', 'sessions']) assert.deepEqual(disabled[key], pick(enabled[key], { where: 'host' }));
+    assert.ok(disabled.took.sources.every((s) => s.where === 'host'));
+    assert.equal(fs.readFileSync(history, 'utf8'), saved);
+    assert.equal(fs.readFileSync(cached, 'utf8'), cachedText);
+  }
+  const enabledAgain = run(h.home, flags);
+  assert.deepEqual(enabledAgain.rows, enabled.rows);
+  assert.deepEqual(enabledAgain.sessions, enabled.sessions);
 });
 
 test('Codex estimates: priced when printed, from history too, never kept there', () => {
