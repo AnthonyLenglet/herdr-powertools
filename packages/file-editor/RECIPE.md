@@ -14,7 +14,7 @@ Cmd+S saves. Cmd+F finds, Cmd+Alt+F replaces, and Cmd+Shift+V or Ctrl+Shift+V to
 
 A single click in Files reuses one temporary tab per pane, with its filename in italics. Double-clicking the file or its tab, editing it, or pinning it keeps that tab open.
 
-Ctrl+W closes just the active file tab when the editor has focus. Give each file tab a right-click menu with Close, Pin or Unpin, Close Others, Close to the Right, and Close All. Keep pinned tabs at the left with a pin icon and preserve their state across reopen. Bulk closes skip pins, close clean files first, and offer Save, Discard or Cancel for each remaining unsaved file. Close Others and Close to the Right use the clicked tab.
+Ctrl+W or Cmd+W closes just the active file tab when the editor has focus; bind both in the mod's section and its text-field section, so Cmd+W beats the global `tab.close` there. Give each file tab a right-click menu with Close, Pin or Unpin, Close Others, Close to the Right, and Close All. Keep pinned tabs at the left with a pin icon and preserve their state across reopen. Bulk closes skip pins, close clean files first, and offer Save, Discard or Cancel for each remaining unsaved file. Close Others and Close to the Right use the clicked tab.
 
 ## Built from
 
