@@ -1,0 +1,251 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="248" viewBox="0 0 108 62" role="img" aria-labelledby="pt-title">
+<title id="pt-title">Power Tools workspace: sidebar with usage meters and grouped spaces, agent pane, code editor with diff, and Git commit panel</title>
+<defs>
+<linearGradient id="ed" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#232834"/>
+<stop offset="1" stop-color="#1d212b"/>
+</linearGradient>
+<linearGradient id="btn" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#6ba6ff"/>
+<stop offset="1" stop-color="#4883e8"/>
+</linearGradient>
+</defs>
+
+<!-- surfaces -->
+<rect width="108" height="62" fill="#14171c"/>
+<rect x="0" y="0" width="20" height="62" fill="#0e1014"/>
+<rect x="20" y="0" width="88" height="7" fill="#111319"/>
+<rect x="20" y="7" width="23" height="51" fill="#181b22"/>
+<rect x="43" y="7" width="34" height="51" fill="url(#ed)"/>
+<rect x="43" y="7" width="34" height="4.5" fill="#1b1f28"/>
+<rect x="77" y="7" width="31" height="51" fill="#14171c"/>
+<rect x="20" y="58" width="88" height="4" fill="#0e1014"/>
+
+<!-- sidebar: usage meters -->
+<circle cx="3" cy="4.3" r="0.8" fill="#e8853d"/>
+<rect x="5.2" y="3.6" width="12.3" height="1.4" rx="0.7" fill="#252a34"/>
+<rect x="5.2" y="3.6" width="6.8" height="1.4" rx="0.7" fill="#e8853d"/>
+<circle cx="3" cy="7.7" r="0.8" fill="#aab2c2"/>
+<rect x="5.2" y="7" width="12.3" height="1.4" rx="0.7" fill="#252a34"/>
+<rect x="5.2" y="7" width="4" height="1.4" rx="0.7" fill="#8b94a8"/>
+<rect x="2.2" y="9.9" width="8" height="0.7" rx="0.35" fill="#e8853d" opacity="0.65"/>
+<rect x="0" y="12" width="20" height="0.3" fill="#20242c"/>
+
+<!-- sidebar: grouped spaces -->
+<rect x="2.6" y="14.2" width="6" height="0.8" rx="0.4" fill="#3a404d"/>
+<rect x="1.3" y="16" width="17.4" height="3.8" rx="1" fill="#252a35"/>
+<rect x="2.8" y="17" width="1.8" height="1.8" rx="0.5" fill="#4fbf7a"/>
+<rect x="5.8" y="17.4" width="7" height="1" rx="0.5" fill="#c8cfdc"/>
+<rect x="15.5" y="17.4" width="1.6" height="1" rx="0.5" fill="#596173"/>
+<rect x="2.8" y="21.2" width="1.8" height="1.8" rx="0.5" fill="#e8853d"/>
+<rect x="5.8" y="21.6" width="6" height="1" rx="0.5" fill="#6b7386"/>
+<rect x="2.6" y="26.4" width="4.5" height="0.8" rx="0.4" fill="#3a404d"/>
+<rect x="2.8" y="28.6" width="1.8" height="1.8" rx="0.5" fill="#5b9cf5"/>
+<rect x="5.8" y="29" width="6.5" height="1" rx="0.5" fill="#6b7386"/>
+<rect x="2.8" y="32.6" width="1.8" height="1.8" rx="0.5" fill="#e06c9f"/>
+<rect x="5.8" y="33" width="8" height="1" rx="0.5" fill="#6b7386"/>
+<rect x="0" y="37" width="20" height="0.3" fill="#20242c"/>
+
+<!-- sidebar: agents -->
+<rect x="2.6" y="39.2" width="5" height="0.8" rx="0.4" fill="#3a404d"/>
+<circle cx="3.7" cy="42.9" r="0.8" fill="#e8853d"/>
+<rect x="5.8" y="42.4" width="6.5" height="1" rx="0.5" fill="#9aa3b5"/>
+<circle cx="3.7" cy="46.5" r="0.8" fill="#4fbf7a"/>
+<rect x="5.8" y="46" width="7" height="1" rx="0.5" fill="#5c6476"/>
+<rect x="1.3" y="48.2" width="17.4" height="3.6" rx="1" fill="#1f232c"/>
+<circle cx="3.7" cy="50" r="0.8" fill="#5b9cf5"/>
+<rect x="5.8" y="49.5" width="6" height="1" rx="0.5" fill="#9aa3b5"/>
+<circle cx="3.7" cy="53.7" r="0.8" fill="#4a5162"/>
+<rect x="5.8" y="53.2" width="8" height="1" rx="0.5" fill="#454c5a"/>
+<circle cx="3.7" cy="58.3" r="0.6" fill="#3a404d"/>
+<rect x="5.8" y="57.85" width="5" height="0.9" rx="0.45" fill="#3a404d"/>
+
+<!-- header: tabs -->
+<rect x="20" y="6.85" width="88" height="0.3" fill="#2a2f39"/>
+<path d="M21.5 7.15V2.6a1.1 1.1 0 0 1 1.1-1.1h12.8a1.1 1.1 0 0 1 1.1 1.1v4.55z" fill="#181b22"/>
+<rect x="22.6" y="1.5" width="12.8" height="0.5" rx="0.25" fill="#e8853d"/>
+<circle cx="24.4" cy="4.4" r="0.8" fill="#e8853d"/>
+<rect x="26.2" y="3.9" width="6.5" height="1" rx="0.5" fill="#c8cfdc"/>
+<circle cx="39.6" cy="4.4" r="0.7" fill="#5b9cf5" opacity="0.85"/>
+<rect x="41.4" y="3.9" width="5" height="1" rx="0.5" fill="#4d5464"/>
+<circle cx="49.4" cy="4.4" r="0.7" fill="#596173"/>
+<rect x="51.2" y="3.9" width="4" height="1" rx="0.5" fill="#4d5464"/>
+
+<!-- header: view toggles -->
+<rect x="80" y="1.9" width="7.2" height="3.5" rx="1" fill="#262b36"/>
+<rect x="81.6" y="3.15" width="4" height="1" rx="0.5" fill="#aab2c2"/>
+<rect x="89.6" y="3.15" width="3.6" height="1" rx="0.5" fill="#4d5464"/>
+<rect x="95" y="3.15" width="3.6" height="1" rx="0.5" fill="#4d5464"/>
+<rect x="100.3" y="1.9" width="6.2" height="3.5" rx="1" fill="#262b36"/>
+<rect x="101.8" y="3.15" width="3.2" height="1" rx="0.5" fill="#aab2c2"/>
+
+<!-- agent pane -->
+<circle cx="22.6" cy="9.25" r="0.75" fill="#e8853d"/>
+<rect x="24.3" y="8.75" width="6" height="1" rx="0.5" fill="#7a8396"/>
+<rect x="31.3" y="8.75" width="7" height="1" rx="0.5" fill="#363c49"/>
+<rect x="20" y="11.35" width="23" height="0.3" fill="#262a33"/>
+<g fill="#e8853d" opacity="0.8">
+<circle cx="22.6" cy="15.1" r="0.7"/>
+<circle cx="22.6" cy="23.6" r="0.7"/>
+<circle cx="22.6" cy="32.1" r="0.7"/>
+<circle cx="22.6" cy="43.6" r="0.7"/>
+</g>
+<g fill="#6f788b">
+<rect x="24.6" y="14.5" width="14" height="1.2" rx="0.6"/>
+<rect x="24.6" y="23" width="11" height="1.2" rx="0.6"/>
+<rect x="24.6" y="31.5" width="15" height="1.2" rx="0.6"/>
+<rect x="24.6" y="43" width="12" height="1.2" rx="0.6"/>
+</g>
+<g fill="#3d4452">
+<rect x="24.6" y="17.5" width="9" height="1.2" rx="0.6"/>
+<rect x="26.2" y="26" width="7" height="1.2" rx="0.6"/>
+<rect x="24.6" y="34.5" width="13" height="1.2" rx="0.6"/>
+<rect x="24.6" y="37.5" width="6" height="1.2" rx="0.6"/>
+</g>
+<rect x="26.2" y="46" width="3.4" height="1.2" rx="0.6" fill="#4fbf7a" opacity="0.8"/>
+<rect x="30.4" y="46" width="2.4" height="1.2" rx="0.6" fill="#e5616a" opacity="0.8"/>
+<circle cx="22.6" cy="52.1" r="0.8" fill="#f0934a"/>
+<rect x="24.6" y="51.5" width="10" height="1.2" rx="0.6" fill="#f0934a"/>
+<rect x="35.6" y="51.5" width="4.5" height="1.2" rx="0.6" fill="#4d5464"/>
+
+<!-- editor pane header -->
+<rect x="44.6" y="8.1" width="8.6" height="2.5" rx="0.8" fill="#2c313d"/>
+<circle cx="46" cy="9.35" r="0.55" fill="#e2b65a"/>
+<rect x="47.2" y="8.9" width="4.6" height="0.9" rx="0.45" fill="#b4bccb"/>
+<g fill="#454c5a">
+<rect x="66" y="8.9" width="3" height="0.9" rx="0.45"/>
+<rect x="70" y="8.9" width="2.2" height="0.9" rx="0.45"/>
+<rect x="73.2" y="8.9" width="2.2" height="0.9" rx="0.45"/>
+</g>
+<rect x="43" y="11.35" width="34" height="0.3" fill="#2a2f39"/>
+
+<!-- editor: diff bands -->
+<rect x="43.35" y="24.35" width="33.65" height="4" fill="#e5616a" opacity="0.17"/>
+<rect x="43.35" y="28.35" width="33.65" height="8" fill="#4fbf7a" opacity="0.16"/>
+<rect x="43.35" y="24.35" width="0.8" height="4" fill="#e5616a"/>
+<rect x="43.35" y="28.35" width="0.8" height="8" fill="#4fbf7a"/>
+
+<!-- editor: gutter -->
+<g fill="#3a4050">
+<rect x="45" y="13.95" width="1.8" height="0.8" rx="0.4"/>
+<rect x="45" y="17.95" width="1.8" height="0.8" rx="0.4"/>
+<rect x="45" y="21.95" width="1.8" height="0.8" rx="0.4"/>
+<rect x="45" y="37.95" width="1.8" height="0.8" rx="0.4"/>
+<rect x="45" y="41.95" width="1.8" height="0.8" rx="0.4"/>
+<rect x="45" y="45.95" width="1.8" height="0.8" rx="0.4"/>
+<rect x="45" y="49.95" width="1.8" height="0.8" rx="0.4"/>
+<rect x="45" y="53.95" width="1.8" height="0.8" rx="0.4"/>
+</g>
+<rect x="45" y="25.95" width="1.8" height="0.8" rx="0.4" fill="#e5616a" opacity="0.8"/>
+<rect x="45" y="29.95" width="1.8" height="0.8" rx="0.4" fill="#4fbf7a" opacity="0.8"/>
+<rect x="45" y="33.95" width="1.8" height="0.8" rx="0.4" fill="#4fbf7a" opacity="0.8"/>
+
+<!-- editor: code -->
+<g fill="#b392f0">
+<rect x="49" y="13.6" width="5" height="1.5" rx="0.75"/>
+<rect x="52" y="17.6" width="3.5" height="1.5" rx="0.75"/>
+<rect x="52" y="21.6" width="2.5" height="1.5" rx="0.75"/>
+<rect x="55" y="29.6" width="4" height="1.5" rx="0.75"/>
+<rect x="52" y="41.6" width="4.5" height="1.5" rx="0.75"/>
+<rect x="49" y="53.6" width="5" height="1.5" rx="0.75"/>
+</g>
+<g fill="#6cb0ff">
+<rect x="55" y="13.6" width="9" height="1.5" rx="0.75"/>
+<rect x="55" y="53.6" width="8" height="1.5" rx="0.75"/>
+</g>
+<g fill="#c9d1de">
+<rect x="56.5" y="17.6" width="7" height="1.5" rx="0.75"/>
+<rect x="55.5" y="21.6" width="8.5" height="1.5" rx="0.75"/>
+<rect x="60" y="29.6" width="7.5" height="1.5" rx="0.75"/>
+<rect x="55" y="33.6" width="9" height="1.5" rx="0.75"/>
+<rect x="57.5" y="41.6" width="6.5" height="1.5" rx="0.75"/>
+</g>
+<g fill="#7fcf8e">
+<rect x="64.5" y="17.6" width="7.5" height="1.5" rx="0.75"/>
+<rect x="68.5" y="29.6" width="5" height="1.5" rx="0.75"/>
+</g>
+<g fill="#f0a15f">
+<rect x="65" y="21.6" width="3" height="1.5" rx="0.75"/>
+<rect x="65" y="33.6" width="3" height="1.5" rx="0.75"/>
+</g>
+<rect x="55" y="25.6" width="10" height="1.5" rx="0.75" fill="#e58a91"/>
+<rect x="66" y="25.6" width="4" height="1.5" rx="0.75" fill="#e58a91" opacity="0.6"/>
+<g fill="#6b7386">
+<rect x="65" y="13.6" width="3.5" height="1.5" rx="0.75"/>
+<rect x="52" y="37.6" width="1.6" height="1.5" rx="0.75"/>
+<rect x="49" y="45.6" width="1.6" height="1.5" rx="0.75"/>
+<rect x="64" y="53.6" width="3" height="1.5" rx="0.75"/>
+</g>
+<rect x="49" y="49.6" width="20" height="1.5" rx="0.75" fill="#4f5769"/>
+
+<!-- git rail header -->
+<rect x="79" y="8.75" width="6" height="1" rx="0.5" fill="#8a93a6"/>
+<rect x="86" y="8.75" width="5" height="1" rx="0.5" fill="#363c49"/>
+<g fill="#4d5464">
+<circle cx="99.5" cy="9.25" r="0.55"/>
+<circle cx="102.5" cy="9.25" r="0.55"/>
+<circle cx="105.5" cy="9.25" r="0.55"/>
+</g>
+<rect x="77" y="11.35" width="31" height="0.3" fill="#262a33"/>
+<rect x="79" y="12.9" width="9.5" height="2.6" rx="0.8" fill="#20242d"/>
+<rect x="80.3" y="13.75" width="5" height="0.9" rx="0.45" fill="#7a8396"/>
+<rect x="97.5" y="12.9" width="9" height="2.6" rx="0.8" fill="#1b1e26"/>
+<rect x="97.5" y="12.9" width="5" height="2.6" rx="0.8" fill="#2c313d"/>
+<rect x="98.7" y="13.75" width="2.6" height="0.9" rx="0.45" fill="#aab2c2"/>
+<rect x="103.5" y="13.75" width="2" height="0.9" rx="0.45" fill="#4d5464"/>
+
+<!-- git rail: commit graph -->
+<path d="M80.8 19.2V39.4" fill="none" stroke="#5b9cf5" stroke-width="0.6" stroke-linecap="round"/>
+<path d="M80.8 22.8C80.8 24.8 83.6 24.4 83.6 26.4V30C83.6 32 80.8 31.6 80.8 33.6" fill="none" stroke="#a98bf0" stroke-width="0.6"/>
+<circle cx="80.8" cy="19.2" r="0.85" fill="#14171c" stroke="#9aa3b5" stroke-width="0.45"/>
+<circle cx="80.8" cy="22.8" r="0.95" fill="#5b9cf5"/>
+<circle cx="83.6" cy="26.4" r="0.95" fill="#a98bf0"/>
+<circle cx="83.6" cy="30" r="0.95" fill="#a98bf0"/>
+<circle cx="80.8" cy="33.6" r="0.95" fill="#5b9cf5"/>
+<circle cx="80.8" cy="37.2" r="0.95" fill="#5b9cf5"/>
+<rect x="86.6" y="18.65" width="10" height="1.1" rx="0.55" fill="#5c6476"/>
+<rect x="86.6" y="21.9" width="4.6" height="1.8" rx="0.9" fill="#5b9cf5" opacity="0.9"/>
+<rect x="92.2" y="22.25" width="9" height="1.1" rx="0.55" fill="#aab2c2"/>
+<rect x="86.6" y="25.5" width="3.8" height="1.8" rx="0.9" fill="#a98bf0" opacity="0.85"/>
+<rect x="91.4" y="25.85" width="10.5" height="1.1" rx="0.55" fill="#6b7386"/>
+<rect x="86.6" y="29.45" width="14" height="1.1" rx="0.55" fill="#4d5464"/>
+<rect x="86.6" y="33.05" width="11" height="1.1" rx="0.55" fill="#4d5464"/>
+<rect x="86.6" y="36.65" width="15.5" height="1.1" rx="0.55" fill="#4d5464"/>
+<circle cx="105.3" cy="22.8" r="0.8" fill="#4a6fa8"/>
+<circle cx="105.3" cy="26.4" r="0.8" fill="#6e5a96"/>
+<circle cx="105.3" cy="30" r="0.8" fill="#3f6f58"/>
+<circle cx="105.3" cy="33.6" r="0.8" fill="#4a6fa8"/>
+<circle cx="105.3" cy="37.2" r="0.8" fill="#8a6442"/>
+
+<!-- git rail: staged files -->
+<rect x="77" y="40.2" width="31" height="0.3" fill="#262a33"/>
+<rect x="79" y="41.9" width="5" height="0.8" rx="0.4" fill="#4d5464"/>
+<rect x="104" y="41.9" width="1.8" height="0.8" rx="0.4" fill="#4d5464"/>
+<rect x="79" y="44" width="1.6" height="1.6" rx="0.4" fill="#e2b65a"/>
+<rect x="81.8" y="44.25" width="6" height="1.1" rx="0.55" fill="#aab2c2"/>
+<rect x="88.8" y="44.25" width="8" height="1.1" rx="0.55" fill="#3d4452"/>
+<rect x="104.4" y="44.1" width="1.4" height="1.4" rx="0.4" fill="#4fbf7a"/>
+<rect x="79" y="47.2" width="1.6" height="1.6" rx="0.4" fill="#e2b65a"/>
+<rect x="81.8" y="47.45" width="7.5" height="1.1" rx="0.55" fill="#aab2c2"/>
+<rect x="90.3" y="47.45" width="6" height="1.1" rx="0.55" fill="#3d4452"/>
+<rect x="104.4" y="47.3" width="1.4" height="1.4" rx="0.4" fill="#e8853d"/>
+
+<!-- git rail: commit box -->
+<rect x="79" y="50.6" width="27.3" height="5.8" rx="1.1" fill="#0e1014" stroke="#2a2f39" stroke-width="0.35"/>
+<rect x="80.6" y="53" width="8" height="1" rx="0.5" fill="#3a404d"/>
+<rect x="96.6" y="51.6" width="8.7" height="3.8" rx="1" fill="url(#btn)"/>
+<rect x="98.6" y="53" width="4.7" height="1" rx="0.5" fill="#eef4ff" opacity="0.92"/>
+
+<!-- status bar -->
+<rect x="20" y="57.85" width="88" height="0.3" fill="#262a33"/>
+<rect x="22.5" y="59.6" width="6" height="0.9" rx="0.45" fill="#4d5464"/>
+<rect x="30.5" y="59.6" width="3.5" height="0.9" rx="0.45" fill="#4d5464"/>
+<rect x="36" y="59.6" width="5" height="0.9" rx="0.45" fill="#4d5464"/>
+<rect x="43" y="59.6" width="5.5" height="0.9" rx="0.45" fill="#e8853d" opacity="0.9"/>
+<rect x="96" y="59.6" width="9.5" height="0.9" rx="0.45" fill="#3d4452"/>
+
+<!-- pane dividers -->
+<rect x="20" y="0" width="0.35" height="62" fill="#2a2f39"/>
+<rect x="43" y="7" width="0.35" height="51" fill="#2a2f39"/>
+<rect x="77" y="7" width="0.35" height="51" fill="#2a2f39"/>
+</svg>

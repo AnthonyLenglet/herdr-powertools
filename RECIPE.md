@@ -25,4 +25,6 @@ Run Git and ripgrep on the machine holding the project. Agent Usage needs Node 1
 
 ## Done when
 
+Open Settings → Look and check that the Power Tools layout card shows the workspace with its usage sidebar, agent pane, code diff and Git panel.
+
 Switch to `herdr-powertools` and open Files, Git and Search from the same tab. Follow a search match to the editor, save it and review the working-tree diff beside the terminal. Mark an agent unread and revisit it. Switch name hiding on and off and confirm the same spaces and files still open. Switch back to the previous layout.

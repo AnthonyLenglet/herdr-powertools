@@ -60,6 +60,8 @@ quit_sandbox            # close the window and stop its core
 
 The layout gallery preview (`preview.png`) and the README cover (`docs/images/power-tools.webp`) are the same card in two formats. They use the same renderer, fonts and backdrop as the feature gallery previews, with crops from the published Usage, Spaces Sidebar and Git Panel screenshots. Run `python3 docs/gallery.py` from the repository root to rebuild the covers and gallery previews after remaking those screenshots. `retake.sh` does this for a full retake.
 
+Settings → Look uses a vector mockup sized for its 108×62 layout card. Edit `packages/powertools-settings/mods/powertools-settings/layout-preview.svg` to change the drawing.
+
 ## Changing a picture, or adding one
 
 1. **Stage it** in a step of `shoot.sh`, and end with `shot <name>`. What can be driven from a shell: any app command (`h`), an overlay with props, and the requests the mods take from shared state (`req`; each mod's notes in `docs/agents/` say which it takes). What can't: typing, hovering, dragging and selecting. A picture that needs one of those can't be taken this way.
