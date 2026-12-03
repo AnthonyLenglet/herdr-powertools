@@ -1,6 +1,6 @@
 # `file-explorer`
 
-Notes for agents on the mod in `packages/file-explorer/mods/file-explorer/`. The index and what holds for every mod are in `AGENTS.override.md`.
+Notes for agents on the mod in `packages/file-explorer/mods/file-explorer/`. The index and what holds for every mod are in `AGENTS.md`.
 
 The gallery calls this mod File Explorer, and the panel heading is Files.
 

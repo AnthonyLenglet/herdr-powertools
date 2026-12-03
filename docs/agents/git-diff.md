@@ -1,6 +1,6 @@
 # `git-diff`
 
-Notes for agents on the mod in `packages/git-diff/mods/git-diff/`. The index and what holds for every mod are in `AGENTS.override.md`.
+Notes for agents on the mod in `packages/git-diff/mods/git-diff/`. The index and what holds for every mod are in `AGENTS.md`.
 
 The diff pane, beside the terminals. It is not a clone. One a tab (props `{ tab }`), opened by the Git panel or a changed file's **Open Diff** action in File Explorer.
 

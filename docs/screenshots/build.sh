@@ -111,9 +111,9 @@ cat > "$A/data/quick-actions.json" <<'X'
   {"id":"project-info","name":"Describe the project","script":"ddev describe","where":"tab","icon":"server"}
 ]}
 X
-# The pictures' own settings: this setup's, with a font the fake home has, one zoom to start from,
+# The pictures' own settings (settings.json in this folder), with a font the fake home has, one zoom to start from,
 # and nothing that makes a sound or reports.
-py - "$REPO/settings.json" "$A/settings.json" <<'P'
+py - "$SHOTS/settings.json" "$A/settings.json" <<'P'
 import json, sys
 d = json.load(open(sys.argv[1]))
 d.update({"zoom": 1.3, "font": "JetBrains Mono", "font_size": 14, "font_weight": 400, "terminal_line_height": 1.3,

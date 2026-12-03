@@ -1,13 +1,13 @@
 #!/bin/sh
-# Before a push: mods/, which Herdr runs, is what packages/ holds (so what was tried is what is
-# pushed), the tests of every package the push changes pass, and the gallery files are up to
+# Before a push: the Herdr home, which Herdr runs, holds what the checkout does (so what was tried
+# is what is pushed), the tests of every package the push changes pass, and the gallery files are up to
 # date. It checks the files as they are in the checkout. `git push --no-verify` skips it.
 # Turned on per clone with `git config core.hooksPath .githooks` (see the README).
 cd "$(git rev-parse --show-toplevel)" || exit 1
 fail() { echo "error: pre-push: $1" >&2; exit 1; }
 
 python3 docs/check-shared.py || fail "shared mod helpers differ"
-python3 docs/sync-mods.py --check || fail "mods/ is not what packages/ holds: sync, try it in Herdr, then push"
+python3 docs/sync-mods.py --check || fail "the Herdr home is not what the checkout holds: sync, try it in Herdr, then push"
 git diff --quiet HEAD -- packages || echo "pre-push: packages/ has changes not committed; they are what is checked" >&2
 
 # The files under packages/ the pushed commits change: each pushed ref against its remote one, or,

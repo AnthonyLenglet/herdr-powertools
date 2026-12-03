@@ -1,6 +1,6 @@
 # `git-panel`
 
-Notes for agents on the mod in `packages/git-panel/mods/git-panel/`. The index and what holds for every mod are in `AGENTS.override.md`.
+Notes for agents on the mod in `packages/git-panel/mods/git-panel/`. The index and what holds for every mod are in `AGENTS.md`.
 
 The Git Panel replaces Herdr's `changes` view. Its gallery title and panel heading both read Git Panel. It shows commit history as a graph, branches, remotes, tags, stashes and uncommitted changes, with actions for day-to-day Git work.
 
@@ -77,6 +77,6 @@ The Git Panel replaces Herdr's `changes` view. Its gallery title and panel headi
 - A docked panel in the screenshot sandbox kept the workflow dot, initials and date visible at 280 px with a nine-lane history and multiple long branch labels, including at 1.3 and 1.6 zoom. The panel was resized with commands.
 - `discard.test.mjs` drives the graph and file menus and the confirmation with a simulated host and exercises both checkbox states against real scratch repositories. It verifies staged and unstaged recovery, untracked-only discard, ignored files, replacement collisions and refusal after HEAD moves. An isolated Herdr window rendered the menu and confirmation, and both requests were run from the shell. Pointer clicks were not tried by hand.
 
-- `git-panel` and `git-diff` can be tried on a scratch repository in windows: `openOverlay({ mod: "git-panel", kind: "window", key, width: 380, height: 760, props: { root } })`, and `openOverlay({ mod: "git-diff", kind: "window", key, props: { tab: "probe" } })` with a `git-diff.open` for that `tab`. A request with the scratch `root` in `git-panel.request` is run by that window. How such a window is closed is under Working here in `AGENTS.override.md`.
+- `git-panel` and `git-diff` can be tried on a scratch repository in windows: `openOverlay({ mod: "git-panel", kind: "window", key, width: 380, height: 760, props: { root } })`, and `openOverlay({ mod: "git-diff", kind: "window", key, props: { tab: "probe" } })` with a `git-diff.open` for that `tab`. A request with the scratch `root` in `git-panel.request` is run by that window. How such a window is closed is under Working here in `AGENTS.md`.
 - `write.js` can be tried under `node` with a stub of `herdr` (`exec`, `home`): a real call costs a little of the owner's usage, so make few.
 - `exec` gives a program nothing to read on its input, which `codex exec` needs: with an input left open it waits for it. A test under `node` must close the child's input, or it hangs.

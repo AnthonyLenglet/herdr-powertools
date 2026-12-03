@@ -1,58 +1,24 @@
-# Herdr customizations.
+# Herdr Power Tools.
 #
-# Herdr writes most of this folder itself: its own mods and layouts are replaced on
-# every start, and the state files change all the time. So everything is ignored
-# unless it is listed here. Package sources are allowed below.
+# Herdr runs copies of these files in its own folder, the Herdr home (python3 docs/sync-mods.py
+# puts them there), so nothing Herdr writes lands in this checkout.
 
-/*
-
-# The repository itself
-!/.gitignore
-!/README.md
-!/RECIPE.md
-!/preview.png
-!/packages/
-/packages/*/*
-!/packages/*/RECIPE.md
-!/packages/*/preview.png
-!/packages/*/keys.json
-!/packages/*/mods/
-/packages/*/mods/**/*.d.ts
-/packages/*/mods/**/jsconfig.json
-/packages/*/mods/**/node_modules/
-__pycache__/
-!/LICENSE
-!/NOTICE
-# Git hooks: sync mods/ after a pull, checkout or rebase; check before a push
-!/.githooks/
-
-# What you edit
-!/keys.json
-!/settings.json
-!/programs.json
-
-# Notes for coding agents. AGENTS.md itself is Herdr's and rewritten on every start.
-!/CLAUDE.md
-!/AGENTS.override.md
-
-# The feature pages and their pictures, and the notes on each mod for coding agents
-!/docs/
-# Finder's own file, in any folder let through above
 .DS_Store
+__pycache__/
+node_modules/
 
-# Skills for coding agents (settings files in .claude stay ignored)
-!/.claude/
+# Local tools: the gallery check's Python, a patched Herdr build
+/.venv/
+/build/
+
+# Herdr's typings and error reports, written into every mod folder and home it loads
+*.d.ts
+jsconfig.json
+*.error
+
+# Settings of coding agents. The skills are tracked.
 /.claude/*
 !/.claude/skills/
 
-# Your layouts (main, terminals and win98 are Herdr's)
-!/layouts/
-/layouts/*
-!/layouts/herdr-powertools.json
-
-# Your themes and assets, once there are some
-!/themes/
-/themes/*
-# !/themes/<name>.json
-# !/backgrounds/
-# !/fonts/
+# This checkout is never a Herdr home: its runtime copies stay out
+/mods/

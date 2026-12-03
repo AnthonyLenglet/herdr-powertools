@@ -19,8 +19,7 @@
       "pane_gaps": "4",
       "space_marks": "color",
       "helpers": "show",
-      "sidebar_button": "rail",
-      "box_lamp": true
+      "sidebar_button": "rail"
     },
     "main": {
       "pane_gaps": "4",

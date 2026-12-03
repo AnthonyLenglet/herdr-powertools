@@ -196,7 +196,7 @@ git clone https://github.com/manastalukdar/herdr-pkg.git ../herdr-pkg
 python3 ../herdr-pkg/scripts/install.py --no-adopt
 ```
 
-From this repository's checkout, install every mod package, then install and select the layout. A package folder without a `RECIPE.md` is the owner's own and is skipped.
+From this repository's checkout, install every mod package, then install and select the layout.
 
 ```sh
 (
@@ -212,7 +212,6 @@ From this repository's checkout, install every mod package, then install and sel
       end'
   }
   for directory in packages/*/mods; do
-    [ -f "${directory%/mods}/RECIPE.md" ] || continue
     install_package "$repo/${directory%/mods}"
   done
   install_package "$repo"
@@ -251,9 +250,11 @@ The layout and the cloned mods are copies of Herdr's `main`, `spaces`, `agents`,
 
 ## How the repository works
 
-The mod sources live under `packages/<feature>/mods/`. For development, run `python3 docs/sync-mods.py` from the checkout to populate the ignored `mods/` directory. Add `--watch` to keep those copies synced while you edit the packages so Herdr can hot-reload them. The script needs `rsync` and uses the checkout as the app home by default. To test in a separate app home, pass the same path as `--home` to the script and `HERDR_APP_HOME` to Herdr.
+The mod sources live under `packages/<feature>/mods/` and the layout in `layouts/`. Herdr runs the copies in its own folder, the Herdr home (`~/.config/herdr-app`, or `HERDR_APP_HOME`). Clone this repository anywhere else and run `python3 docs/sync-mods.py` to copy the mods and the layout into the home. Add `--watch` to keep those copies synced while you edit, so Herdr can hot-reload them. The script needs `rsync`. To test in a separate app home, pass the same path as `--home` to the script and `HERDR_APP_HOME` to Herdr. Use the copies, not symlinks: Herdr does not reload a mod it reaches through a link.
 
-To keep those copies in step with git, turn on the repository's hooks once in each clone: `git config core.hooksPath .githooks`. After a pull, a checkout or a rebase they sync `mods/`. Before a push they check that `mods/` is what `packages/` holds (`python3 docs/sync-mods.py --check`), that shared helper copies match (`python3 docs/check-shared.py`), that the tests of every package the push changes pass, and that the gallery files are up to date; `git push --no-verify` skips the checks.
+After each sync the script runs the home's own `post-sync`, when there is an executable of that name: the place to build a personal layout on top of this one. The root `keys.json` is the reference keymap that the package shortcuts are generated from. Your own `keys.json` stays in the home, and `--check` lists the shortcuts it binds differently.
+
+To keep those copies in step with git, turn on the repository's hooks once in each clone: `git config core.hooksPath .githooks`. After a pull, a checkout or a rebase they sync the home. Before a push they check that the home holds what the checkout does (`python3 docs/sync-mods.py --check`), that shared helper copies match (`python3 docs/check-shared.py`), that the tests of every package the push changes pass, and that the gallery files are up to date; `git push --no-verify` skips the checks.
 
 The gallery check needs Pillow. Set it up once from the repository root so Herdr and your terminal use the same Python for the gallery check.
 
@@ -263,8 +264,6 @@ python3 -m venv .venv
 ```
 
 The hook uses `python3` from its PATH when there is no `.venv/bin/python`.
-
-The checkout can itself be the Herdr app home. The runtime mods, Herdr's shipped layouts and private app state are ignored.
 
 ## License
 

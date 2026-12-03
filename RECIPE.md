@@ -6,7 +6,7 @@ Keep your agents, their code and the change you are reviewing in one Herdr windo
 
 ## What you see
 
-Start from Herdr's 0.1.19 look: tab, pane header and program are one rounded sheet whose color follows the program. The 268 px left sidebar has the fold button on top, a 62 px usage widget, spaces grouped into folders, the Agents list with its count, and the machine menu at the bottom. The 46 px tab bar's active tab joins the sheet. Terminal and mod panes have a 32 px header with the folder and branch, and a softer background when inactive. A resizable 368 px panel on the right of the sheet switches among Files, Git and Search, drawn bare. A 28 px status bar runs under the sheet. Settings › Look offers Herdr's own options for the layout (pane gaps, the sidebar button, space marks and helpers) and a switch for the Box Dashboard lamp, which stays off without that private mod.
+Start from Herdr's 0.1.19 look: tab, pane header and program are one rounded sheet whose color follows the program. The 268 px left sidebar has the fold button on top, a 62 px usage widget, spaces grouped into folders, the Agents list with its count, and the machine menu at the bottom. The 46 px tab bar's active tab joins the sheet. Terminal and mod panes have a 32 px header with the folder and branch, and a softer background when inactive. A resizable 368 px panel on the right of the sheet switches among Files, Git and Search, drawn bare. A 28 px status bar runs under the sheet. Settings › Look offers Herdr's own options for the layout (pane gaps, the sidebar button, space marks and helpers).
 
 ## How it behaves
 

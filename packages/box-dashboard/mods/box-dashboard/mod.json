@@ -1,8 +1,0 @@
-{
-  "place": "none",
-  "title": "Box Dashboard",
-  "overlay": { "kind": "dialog", "width": 1280, "height": 0.66 },
-  "palette": [
-    { "title": "Box Dashboard", "command": "mod.open", "args": { "name": "box-dashboard" }, "group": "Machines", "words": "remote dev box machine health services updates pins logs processes ports docker backups" }
-  ]
-}

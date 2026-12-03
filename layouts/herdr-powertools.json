@@ -207,19 +207,6 @@
           "label": "Folded"
         }
       ]
-    },
-    "box_lamp": {
-      "kind": "switch",
-      "label": "Box Dashboard lamp",
-      "description": "A lamp in the status row for a dev box that runs the box dashboard. It shows only once such a machine answers.",
-      "default": true,
-      "set": {
-        "off": {
-          "box-status": {
-            "hidden": true
-          }
-        }
-      }
     }
   },
   "titlebar": "none",
@@ -514,20 +501,6 @@
               },
               "size": {
                 "px": 34
-              }
-            },
-            {
-              "id": "box-status",
-              "type": "block",
-              "content": {
-                "mod": "box-dashboard",
-                "props": {
-                  "part": "lamp",
-                  "statusBlock": "box-status"
-                }
-              },
-              "size": {
-                "px": 0
               }
             }
           ]

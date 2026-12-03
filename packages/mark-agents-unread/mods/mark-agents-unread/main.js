@@ -188,7 +188,7 @@ export default class Agents extends View {
 
   // The pin requests (pins.js), from render(): writes those not written yet, one write per row at a
   // time, drops those that have served, and redraws when an instant look runs out. Each task first
-  // waits `cx.sleep()`, out of the draw (see AGENTS.override.md).
+  // waits `cx.sleep()`, out of the draw (see AGENTS.md).
   pinWork(all, raw, now, cx) {
     const asked = Object.entries(all);
     if (!asked.length) return;

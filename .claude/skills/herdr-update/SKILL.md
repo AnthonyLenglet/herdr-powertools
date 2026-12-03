@@ -11,11 +11,11 @@ Two programs update, each with its own version, repository and changelog: the ap
 
 Use the scratchpad (outside Claude Code: `$TMPDIR/herdr-update`) for upstream sources and comparisons. The only repository write during a release check is its entry in `checks.md` (step 7). **The run ends with the report.**
 
-`AGENTS.override.md` is the map of the setup: "What is custom" lists each mod and points to its notes in `docs/agents/`. Those say what the mod is and what it stands on, and their "Behavior to preserve" headings say what must keep working. Read it and every file in `docs/agents/` in full first. Run every command from the Herdr folder (`~/.config/herdr-app`): the paths are relative to it.
+`AGENTS.md` is the map of the setup: "What is custom" lists each mod and points to its notes in `docs/agents/`. Those say what the mod is and what it stands on, and their "Behavior to preserve" headings say what must keep working. Read it and every file in `docs/agents/` in full first. Run every command from this repository's checkout: its paths are relative to it. The installed copies and Herdr's own files (`mods/`, `layouts/`, `update-notes.json`, the `*.error` files) are in the Herdr home, `~/.config/herdr-app` (`$HERDR_APP_HOME` when set).
 
 ## 1. The range
 
-- **Baseline:** the `from version X` in the clone entries under "What is custom" in `AGENTS.override.md`. It is the version the clones are ported up to. (`cloned_from.version` in a clone's `mod.json` is Herdr's record of the first clone. It stays put, so it is never the baseline.)
+- **Baseline:** the `from version X` in the clone entries under "What is custom" in `AGENTS.md`. It is the version the clones are ported up to. (`cloned_from.version` in a clone's `mod.json` is Herdr's record of the first clone. It stays put, so it is never the baseline.)
 - **Last checked:** the `to` version of the newest entry in `checks.md`.
 - **Start:** the newer of the two. **Installed:** `herdr-app --version`.
 - **Open items:** every item still under "Open" in any entry of `checks.md`. They are carried into this report as they are, and they don't need checking again.
@@ -42,9 +42,9 @@ Done when: start, installed, core start, core installed, and every version betwe
 
 ## 2. Health now
 
-- Check that `last_run` in `update-notes.json` matches the installed version. If a restart is pending, skip the live checks and give a provisional report from the tagged sources. Defer the log entry until the new version has run so the next check still covers this release.
-- `herdr-app status` shows `"layout": "herdr-powertools"` and `"errors": []`.
-- `find . -maxdepth 2 -name '*.error'` finds nothing (`layout.error`, `keys.error`, `settings.error`, `programs.error`: a file Herdr refused).
+- Check that `last_run` in the home's `update-notes.json` matches the installed version. If a restart is pending, skip the live checks and give a provisional report from the tagged sources. Defer the log entry until the new version has run so the next check still covers this release.
+- `herdr-app status` shows `"layout": "herdr-powertools"` (or a personal layout built on it) and `"errors": []`.
+- `find "${HERDR_APP_HOME:-$HOME/.config/herdr-app}" -maxdepth 2 -name '*.error'` finds nothing (`layout.error`, `keys.error`, `settings.error`, `programs.error`: a file Herdr refused).
 - Run `python3 docs/sync-mods.py --check` before interpreting the runtime checks. Identify any stale runtime copy so its result is attributed to the code actually checked.
 - `herdr-app check mods/<name>` passes for every custom mod listed by `packages/*/mods/*/mod.json`.
 - Record `hc --version` and the running core's version (step 1). Where an app release changes a core-dependent feature, identify the required core version and the affected uses, such as Quick Actions background jobs or File Editor’s remote previews.
@@ -63,7 +63,7 @@ diff <scratch>/<name>.old <installed copy>
 
 The clones, copied from a shipped file (`rg -l cloned_from packages/*/mods/*/mod.json layouts/*.json` finds them all):
 
-| Clone | `<original>` | Installed copy |
+| Clone | `<original>` | Installed copy, in the Herdr home |
 |---|---|---|
 | `spaces-sidebar` | `defaults/mods/spaces/main.js` | `mods/spaces/main.js` |
 | `mark-agents-unread` | `defaults/mods/agents/main.js` | `mods/agents/main.js` |
@@ -95,7 +95,7 @@ An **item** is one feature or one fix. Read every release after start through th
 
 1. **Moves what a workaround stands on:** it changes something a "Behavior to preserve" item or a "Working here" note relies on. For example: how a mod pane gets the keyboard, key sections and their order, Cmd+F, Cmd+O or Cmd+P, file drags, link detection and what a link handler is given, `exec`, `writeTextFile`, which copies a command reaches, `workspace.panels` and the `changes` block's id, `on_size_change` at a zoom, the time a script may run, `mod.open` and popups. Name the "Behavior to preserve" items to try again.
 2. **Replaces a mod:** Herdr now does what a custom mod does (one in "What is custom"). Say what switching would gain and what it would lose. The owner decides, and a mod stays until they say otherwise.
-3. **Lifts a limit:** it gives what a note in `AGENTS.override.md` or `docs/agents/` says a mod can't have. For example: more than one selection, a scroll position, a mark beside an editor line, handlers on virtual-list rows, a remote `writeTextFile`, an import from another mod, a syntax highlighter for any text, a `props()` that stays the copy's own after an `await`, a faster script engine. Name the workaround it retires and its note.
+3. **Lifts a limit:** it gives what a note in `AGENTS.md` or `docs/agents/` says a mod can't have. For example: more than one selection, a scroll position, a mark beside an editor line, handlers on virtual-list rows, a remote `writeTextFile`, an import from another mod, a syntax highlighter for any text, a `props()` that stays the copy's own after an `await`, a faster script engine. Name the workaround it retires and its note.
 4. **Everything else:** what it is, in a sentence. Why it matters for this setup (or that it doesn't). How it could be used here: a setting, a command or `herdr` function a mod could call, a key to bind, a shipped feature to try.
 
 Read the core's changelog the same way, for every release after core start through core installed, and file its items under the same kinds. A core item touches the setup through the uses found in step 2: an `hc` command a mod runs and the JSON it reads back (Quick Actions jobs: `hc run --bg`, `get`, `read`, `put`, `kill`, `rm`; the sidebar's `hc machine`; File Editor's `hc exec --on`), `exec` with `on:` (it runs through the core there), the environment and folder terminals start with, kept terminals and their recovery, sub-agents and their parents, and the screenshot sandbox's core (`HC_SESSION`, `HC_SOCKET`, the environment it starts from). Name core items by their core version ("core 0.1.23").
@@ -122,7 +122,7 @@ Done when: every change in those files is matched to an item from step 4 or repo
 
 ### Subagents
 
-When the app compare lists more than about 20 files, give steps 3, 4 and 5 each to its own subagent, in parallel. Give each its step number, the start and installed versions, the scratchpad path and `AGENTS.override.md`. The step-5 agent also gets the changelog and matches against it itself. Each returns items as `{ kind, version, item or file, mods touched, proposal }`, and no report. Merge them into the report.
+When the app compare lists more than about 20 files, give steps 3, 4 and 5 each to its own subagent, in parallel. Give each its step number, the start and installed versions, the scratchpad path and `AGENTS.md`. The step-5 agent also gets the changelog and matches against it itself. Each returns items as `{ kind, version, item or file, mods touched, proposal }`, and no report. Merge them into the report.
 
 ## 6. The report
 
@@ -158,7 +158,7 @@ Make a proposed change only after the owner names it. Then:
 
 - Port the change into the clone under `packages/`. Run `python3 docs/sync-mods.py`, run `herdr-app check` on the runtime copy and `herdr-app status`, and look with `herdr-app shot`.
 - Run the affected package’s tests and use its mod notes to try interactions beyond the native check’s initial render. For a change to a shared helper, run `python3 docs/check-shared.py` too.
-- For a lifted limit, use what Herdr now gives. Delete the workaround and its note in `AGENTS.override.md` or `docs/agents/`, and its example in step 4 here if it has one.
+- For a lifted limit, use what Herdr now gives. Delete the workaround and its note in `AGENTS.md` or `docs/agents/`, and its example in step 4 here if it has one.
 - Try again the "Behavior to preserve" items the report named, and say which could not be driven from a shell.
 - In `checks.md`, move the item under "Settled", marked `made` or `declined`.
 

@@ -1,7 +1,8 @@
-"""Copy the packaged mods into a Herdr home for local development."""
+"""Copy the packaged mods and the layout into a Herdr home for local development."""
 
 import argparse
 from fnmatch import fnmatch
+import json
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +14,13 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 EXCLUDE = (".*", "*.d.ts", "jsconfig.json", "node_modules", "__pycache__")
+LAYOUT = Path("layouts/herdr-powertools.json")
+# A home's own executable, run after each sync (a personal layout built on this one, say).
+HOOK = "post-sync"
+
+
+def default_home():
+    return Path(os.environ.get("HERDR_APP_HOME") or "~/.config/herdr-app").expanduser()
 
 
 def sources():
@@ -27,6 +35,11 @@ def sources():
     return mods
 
 
+def stat_of(path):
+    st = path.stat()
+    return (st.st_ino, st.st_size, st.st_mtime_ns, st.st_mode)
+
+
 def snapshot(mods):
     def included(name):
         return not any(fnmatch(name, pattern) for pattern in EXCLUDE)
@@ -38,10 +51,13 @@ def snapshot(mods):
             for name in filter(included, names):
                 path = Path(folder, name)
                 try:
-                    st = path.stat()
+                    files[path] = stat_of(path)
                 except FileNotFoundError:
                     continue  # An editor can replace a file during a scan.
-                files[path] = (st.st_ino, st.st_size, st.st_mtime_ns, st.st_mode)
+    try:
+        files[ROOT / LAYOUT] = stat_of(ROOT / LAYOUT)
+    except FileNotFoundError:
+        pass
     return files
 
 
@@ -51,28 +67,52 @@ def rsync_command(rsync):
     return command
 
 
+def layout_differs(home):
+    dest = home / LAYOUT
+    return dest.is_symlink() or not dest.is_file() or dest.read_bytes() != (ROOT / LAYOUT).read_bytes()
+
+
 def check(mods, home, rsync):
-    """The packaged mods whose copy under <home>/mods differs, each with what a sync would change."""
+    """What differs in <home> from the checkout, each with what a sync would change."""
     stale = {}
     for name, source in mods.items():
         dest = home / "mods" / name
         if dest.is_symlink() or not dest.is_dir():
-            stale[name] = ["no copy"]
+            stale[f"mods/{name}"] = ["no copy"]
             continue
         out = subprocess.check_output(
             [*rsync_command(rsync), "--dry-run", str(source) + "/", str(dest) + "/"], text=True
         )
         lines = [line for line in out.splitlines() if line.strip()]
         if lines:
-            stale[name] = lines
+            stale[f"mods/{name}"] = lines
+    if layout_differs(home):
+        stale[str(LAYOUT)] = ["not the checkout's file"]
     return stale
 
 
+def key_differences(home):
+    """The checkout's shortcuts the home binds to something else, or not at all."""
+    try:
+        ours = json.loads((ROOT / "keys.json").read_text())
+        theirs = json.loads((home / "keys.json").read_text())
+    except (OSError, ValueError):
+        return []
+    return [
+        f"{section}: {key}"
+        for section, bindings in ours.items()
+        for key, action in bindings.items()
+        if theirs.get(section, {}).get(key) != action
+    ]
+
+
 def sync(mods, home, rsync):
+    if not home.is_dir():
+        raise ValueError(f"No Herdr home at {home}: start Herdr once, or pass --home")
     runtime = home / "mods"
     if runtime.is_symlink():
         raise ValueError(f"Expected a real directory at {runtime}")
-    runtime.mkdir(parents=True, exist_ok=True)
+    runtime.mkdir(exist_ok=True)
     for name in mods:
         dest = runtime / name
         if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
@@ -99,41 +139,68 @@ def sync(mods, home, rsync):
         if changed:
             print(f"Synced {name}", flush=True)
 
+    if layout_differs(home):
+        dest = home / LAYOUT
+        if dest.is_symlink():
+            raise ValueError(f"Expected a real file at {dest}")
+        dest.parent.mkdir(exist_ok=True)
+        # Herdr reads the layout as soon as it changes: give it the whole file at once.
+        with tempfile.NamedTemporaryFile(prefix=".sync-", dir=dest.parent, delete=False) as stage:
+            stage.write((ROOT / LAYOUT).read_bytes())
+        os.replace(stage.name, dest)
+        print(f"Synced {LAYOUT}", flush=True)
+
+    hook = home / HOOK
+    if hook.is_file() and os.access(hook, os.X_OK):
+        result = subprocess.run([str(hook)], cwd=home, env={**os.environ, "POWERTOOLS_REPO": str(ROOT)})
+        if result.returncode:
+            print(f"{hook} failed ({result.returncode})", file=sys.stderr, flush=True)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--home", type=Path, default=ROOT, help="destination app home (default: this checkout)")
+    parser.add_argument("--home", type=Path, default=default_home(),
+                        help="destination app home (default: $HERDR_APP_HOME, else ~/.config/herdr-app)")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--watch", action="store_true", help="sync when package sources change")
-    mode.add_argument("--check", action="store_true", help="change nothing; fail if a copy differs from its package")
+    mode.add_argument("--watch", action="store_true", help="sync when the sources change")
+    mode.add_argument("--check", action="store_true", help="change nothing; fail if a copy differs from the checkout")
     args = parser.parse_args()
     rsync = shutil.which("rsync")
     if not rsync:
         parser.error("rsync is required")
+    home = args.home.expanduser().resolve()
+    if home == ROOT:
+        parser.error("the checkout is not a Herdr home: pass --home, or set HERDR_APP_HOME")
 
     try:
         mods = sources()
         if args.check:
-            stale = check(mods, args.home.expanduser(), rsync)
+            stale = check(mods, home, rsync)
             for name, lines in stale.items():
-                print(f"mods/{name} differs from its package:", file=sys.stderr)
+                print(f"{name} in {home} differs from the checkout:", file=sys.stderr)
                 for line in lines[:10]:
                     print(f"  {line}", file=sys.stderr)
                 if len(lines) > 10:
                     print(f"  and {len(lines) - 10} more", file=sys.stderr)
             if stale:
-                parser.exit(1, "Run python3 docs/sync-mods.py to copy the packages into mods/.\n")
+                parser.exit(1, "Run python3 docs/sync-mods.py to copy the checkout into the Herdr home.\n")
+            differences = key_differences(home)
+            if differences:
+                print(f"note: {home / 'keys.json'} binds {len(differences)} of keys.json's shortcuts differently:",
+                      file=sys.stderr)
+                for line in differences[:10]:
+                    print(f"  {line}", file=sys.stderr)
             return
         previous = snapshot(mods) if args.watch else None
-        sync(mods, args.home.expanduser(), rsync)
+        sync(mods, home, rsync)
         if args.watch:
-            print("Watching packaged mods. Press Ctrl+C to stop.", flush=True)
+            print("Watching the packaged mods and the layout. Press Ctrl+C to stop.", flush=True)
             while True:
                 time.sleep(1)
                 mods = sources()
                 current = snapshot(mods)
                 if current != previous:
-                    sync(mods, args.home.expanduser(), rsync)
+                    sync(mods, home, rsync)
                     previous = current
     except KeyboardInterrupt:
         pass
