@@ -254,6 +254,17 @@ The mod sources live under `packages/<feature>/mods/` and the layout in `layouts
 
 After each sync the script runs the home's own `post-sync`, when there is an executable of that name: the place to build a personal layout on top of this one. The root `keys.json` is the reference keymap that the package shortcuts are generated from. Your own `keys.json` stays in the home, and `--check` lists the shortcuts it binds differently.
 
+If your checkout was your Herdr home, which an earlier version of this page allowed, move the repository out before you pull. Your branches come along, and your settings, keys and Herdr's state stay where they are:
+
+```sh
+mkdir ~/herdr-powertools
+mv ~/.config/herdr-app/.git ~/herdr-powertools/
+cd ~/herdr-powertools && git restore . && git pull
+python3 docs/sync-mods.py
+```
+
+The `packages/`, `docs/` and other repository files left in the home can then be deleted.
+
 To keep those copies in step with git, turn on the repository's hooks once in each clone: `git config core.hooksPath .githooks`. After a pull, a checkout or a rebase they sync the home. Before a push they check that the home holds what the checkout does (`python3 docs/sync-mods.py --check`), that shared helper copies match (`python3 docs/check-shared.py`), that the tests of every package the push changes pass, and that the gallery files are up to date; `git push --no-verify` skips the checks.
 
 The gallery check needs Pillow. Set it up once from the repository root so Herdr and your terminal use the same Python for the gallery check.

@@ -20,5 +20,31 @@ jsconfig.json
 /.claude/*
 !/.claude/skills/
 
-# This checkout is never a Herdr home: its runtime copies stay out
+# A safety net. This checkout is never a Herdr home, but one that was (or is, by mistake) holds
+# a person's state and settings: space names, folder paths, project names. None of it is ever
+# tracked. A new layout of this repository needs its own `!` line below.
 /mods/
+/data/
+/frame/
+/icons/
+/themes/
+/update-notes-media/
+/layouts/*
+!/layouts/herdr-powertools.json
+/settings.json
+/programs.json
+/shared.json*
+/view.json
+/seen.json
+/installed.json
+/window.json
+/windows.json
+/update-notes.json
+/update-notes-cache.md
+/herdr-app.sock
+/AGENTS.local.md
+/post-sync
+/*.local.json
+/external-apps.json
+*.reset-*
+*.old-*
