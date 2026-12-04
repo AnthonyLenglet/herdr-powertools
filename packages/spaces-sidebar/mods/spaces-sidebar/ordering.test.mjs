@@ -320,6 +320,39 @@ test("with two screens, a space opening later moves alone and keeps a drag made 
   assert.deepEqual(live.map(w => w.id), ["box/worker", "box/api", "box/docs", "box/web"]);
 });
 
+test("two spaces opened together are moved when the sidebar draws the later one first", () => {
+  const live = [
+    { id: "box/other", machine: "box", name: "other", folder: "/srv/other" },
+    { id: "box/repo", machine: "box", name: "app", folder: "/srv/app" },
+  ];
+  const { panel, moves, syncGit } = setup({ root: ["box/other", "box/repo"], live });
+  syncGit({ "box/repo": mainRepo });
+  panel.arrange();
+  assert.equal(moves.length, 0);
+
+  // A plain space, then a worktree of the last repo, before either one's git is known.
+  live.push({ id: "box/plain", machine: "box", name: "plain", folder: "/srv/plain" });
+  live.push({ id: "box/wt", machine: "box", name: "feat", folder: "/srv/app-wt" });
+  panel.arrange();
+  assert.equal(moves.length, 0);
+
+  // Both are new and both end the sidebar, the worktree first: it moves under its repo's space.
+  syncGit({ "box/repo": mainRepo, "box/wt": linked("feat", "/srv/app-wt") });
+  panel.arrange();
+  assert.deepEqual(moves.map(([, args]) => args.id), ["box/wt"]);
+  assert.deepEqual(live.map(w => w.id), ["box/other", "box/repo", "box/wt", "box/plain"]);
+
+  // The other way round, the worktree alone moves: the plain space ends both orders and stays.
+  moves.length = 0;
+  live.push({ id: "box/wt2", machine: "box", name: "fix", folder: "/srv/app-wt2" });
+  live.push({ id: "box/plain2", machine: "box", name: "plain2", folder: "/srv/plain2" });
+  panel.arrange();
+  syncGit({ "box/repo": mainRepo, "box/wt": linked("feat", "/srv/app-wt"), "box/wt2": linked("fix", "/srv/app-wt2") });
+  panel.arrange();
+  assert.deepEqual(live.map(w => w.id), ["box/other", "box/repo", "box/wt", "box/wt2", "box/plain", "box/plain2"]);
+  assert.deepEqual(moves.map(([, args]) => args.id), ["box/wt2"]);
+});
+
 test("a refused move retries once after 1 s and then stops instead of looping", () => {
   const live = [
     { id: "s1", name: "one", folder: "/work/one" },

@@ -134,13 +134,17 @@ export function tone(t, status) {
 }
 
 // The spaces of `want` that a write from order `from` moves: not those that keep their order, and
-// not new spaces at the end, since Herdr opens a new space last. With no `from` (start), all.
-function moving(from, want) {
+// not new spaces at the end, since Herdr opens a new space last. Those stay only when the real
+// order `have` ends with them in the sidebar's order: two spaces opened together can be drawn the
+// other way round (the later one a worktree of the last repo). With no `from` (start), all.
+function moving(from, want, have) {
   if (!from) return new Set(want);
   const kept = keptInOrder(from.filter((id) => want.includes(id)), want);
   const old = new Set(from);
   let end = want.length;
   while (end > 0 && !old.has(want[end - 1])) end--;
+  const tail = want.slice(end);
+  if (!tail.every((id, i) => id === have[have.length - tail.length + i])) end = want.length;
   return new Set(want.filter((id, k) => k < end && !kept.has(id)));
 }
 
@@ -680,7 +684,7 @@ export default class Spaces extends View {
       // A write has landed when what it moves sits right after the space above it here (the block's
       // start for the first): the rest may differ, written by another screen.
       const landed = (from) => {
-        const moved = moving(from, want);
+        const moved = moving(from, want, have);
         return want.every((id, k) => !moved.has(id) || have.indexOf(id) === (k > 0 ? have.indexOf(want[k - 1]) + 1 : 0));
       };
       const pending = this.syncing.get(mk);
@@ -701,7 +705,7 @@ export default class Spaces extends View {
     const order = sp.map((w) => w.id);
     for (const [on, from] of runFrom) {
       const want = flat.filter((r) => (r.w.machine ?? null) === on).map((r) => r.w.id);
-      const moved = moving(from, want);
+      const moved = moving(from, want, order.filter((x) => (byId.get(x).w.machine ?? null) === on));
       for (let k = 0; k < want.length; k++) {
         const id = want[k];
         if (!moved.has(id)) continue;
