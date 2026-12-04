@@ -1,6 +1,10 @@
 # Herdr Power Tools
 
-Keep an agent's terminal, the file it is changing, and the Git diff side by side in [Herdr](https://herdr.dev). Install the whole workspace or pick the tools you need.
+## Stay close to the code while agents write it.
+
+Power Tools adds an editor, project search and Git review to [Herdr](https://herdr.dev), so you can stop switching to VS Code to see what the agents did. Install the whole workspace or pick the tools you need.
+
+It is not an IDE. It covers what a session with an agent needs: reading the code, reviewing the change, making a small fix and committing it. If you write most of your code by hand, keep your IDE open. If you never read what an agent writes, you won't need this.
 
 ![Herdr Power Tools showing a weekly usage forecast, project folders and a Git graph](docs/images/power-tools.webp)
 
