@@ -87,6 +87,11 @@
         {"src": "raw/ed-preview.png", "crop": [832, 74, 814, 1291], "at": [811, 150], "radius": 18}
       ]
     },
+    "editor-split": {
+      "cards": [
+        {"src": "raw/ed-split.png", "crop": [12, 67, 1510, 1302], "at": [85, 70], "radius": 16}
+      ]
+    },
     "project-search": {
       "cards": [
         {"src": "raw/search.png", "crop": [863, 67, 846, 1302], "at": [160, 70], "radius": 16},

@@ -1,7 +1,7 @@
 #!/bin/bash
 # shoot.sh [step ...]: the raw shots the pictures are made from, each the whole window as the app
 # drew it, into the sandbox's raw/. After scene.sh. With no step named, all of them, in this order:
-#   diff editor guides files search goto git sidebar window usage review ci tools spotify settings
+#   diff editor guides split files search goto git sidebar window usage review ci tools spotify settings
 # A step sets the zoom and the panels it needs. The crop boxes in pictures.json are in these shots'
 # pixels: a step that changes a zoom, a panel's width or a pane's place moves them.
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -57,6 +57,31 @@ s_guides() {
   # Back as the scene left it: the editor on git.js.
   h file-editor.close-all; nap 1.5; draw 3
   split_editor "$R/packages/git-panel/mods/git-panel/git.js" 145
+}
+
+# The editor's two sides: a source file with the keyboard, and its test beside it, faded. The two
+# files are this folder's split/, copied into the sandbox for the shot and taken away after it.
+s_split() {
+  zoom 1.45; h layout.hide '{"id":"sidebar"}'; h layout.show '{"id":"panel"}'
+  h layout.select '{"stack":"panel-body","child":"files"}'; h layout.resize '{"id":"panel","px":469}'
+  # Outside every project: no change marks beside the text, and no change in any project's count.
+  local X=$PHYS/home/split
+  rm -rf "$X"; cp -R "$SHOTS/split" "$X"
+  open_file "$X/limiter.ts"; open_file "$X/limiter.test.ts"
+  # The keyboard in the editor: the test goes to a second side, and the keyboard back to the first.
+  h pane.focus "{\"terminal\":\"$TERM1\"}"; h pane.go '{"direction":"right"}'; nap 0.5; draw 2
+  h file-editor.split-right; nap 1; draw 3
+  h file-editor.other-side; nap 0.5; draw 2
+  # The pane over the whole tab: zoomed, as the diff's is.
+  h pane.zoom; nap 1; draw 3
+  shot ed-split
+  h pane.zoom; nap 0.5
+  # Back as the scene left it: one side, on git.js. A side goes with its last tab.
+  h file-editor.close; nap 0.8; draw 2
+  h file-editor.other-side; h file-editor.close; nap 1; draw 2
+  rm -rf "$X"
+  open_file "$R/packages/git-panel/mods/git-panel/git.js" 145
+  h pane.focus "{\"terminal\":\"$TERM1\"}"; draw 2
 }
 
 # Reveal the editor file and show its menu.
@@ -214,7 +239,7 @@ PY
   printf '%s\n' '{"ok":true,"running":false}' > "$A/data/spotify-demo.json"
 }
 
-steps=("$@"); [ ${#steps[@]} -gt 0 ] || steps=(diff editor guides files search goto git sidebar window usage review ci tools spotify settings)
+steps=("$@"); [ ${#steps[@]} -gt 0 ] || steps=(diff editor guides split files search goto git sidebar window usage review ci tools spotify settings)
 for s in "${steps[@]}"; do
   declare -F "s_$s" >/dev/null || { echo "shoot: no step $s"; exit 1; }
   echo "== $s"; "s_$s"
