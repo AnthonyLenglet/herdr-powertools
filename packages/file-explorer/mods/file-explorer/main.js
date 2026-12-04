@@ -594,7 +594,7 @@ export default class Files extends View {
   }
 
   // The button went up: a drop where the drag was aimed, else a click on what was pressed.
-  release(cx, path, clickCount) {
+  release(cx, path, clickCount, alt = false) {
     const d = this.drag, o = this.over;
     this.drag = null;
     this.over = null;
@@ -603,7 +603,8 @@ export default class Files extends View {
       this.act({ op: "move", root: this.root, on: this.on, from: d.path, to, dropped: true }, cx);
     } else if (d && !d.moving && d.path === path) {
       if (d.dir) this.toggle(path, cx);
-      else this.open(path, clickCount === 1);
+      // With Alt the file opens on the editor's other side, to stay.
+      else this.open(path, clickCount === 1 && !alt, alt);
     }
     cx.notify();
   }
@@ -632,8 +633,9 @@ export default class Files extends View {
 
   // Shows a file in the tab's editor: a pane of the `file-editor` mod, split in beside the
   // focused pane when the tab has none yet. The editor takes the file from shared state.
-  open(path, temporary = false) {
-    if (this.root) ops.openPane(EDITOR, focused()?.tab, { path: ops.under(this.root, path), on: this.on ?? null, temporary });
+  // `aside`: on the editor's other side, which it makes when it has one side only.
+  open(path, temporary = false, aside = false) {
+    if (this.root) ops.openPane(EDITOR, focused()?.tab, { path: ops.under(this.root, path), on: this.on ?? null, temporary, ...(aside ? { aside: true } : {}) });
   }
 
   // The row that stands for the file the tab's editor shows (its `file-editor.shown`): the
@@ -727,7 +729,7 @@ export default class Files extends View {
         .on_mouse_move((e, cx) => { if (this.drag) { this.stir(e, cx); this.aim(into, cx); } })
         // The drop is on this row, wherever the last move was seen. A drop from Finder never
         // gets here: on_drop runs first, and stops the release.
-        .on_mouse_up("left", (e, cx) => { this.aim(into, cx); this.release(cx, path, e.click_count); })
+        .on_mouse_up("left", (e, cx) => { this.aim(into, cx); this.release(cx, path, e.click_count, Boolean(e.modifiers?.alt)); })
         .on_mouse_down("right", () => {
           const diff = !entry.dir && change ? { root: git.checkout, path: change.path, group: change.group } : null;
           this.menu({ path, dir: entry.dir, diff });

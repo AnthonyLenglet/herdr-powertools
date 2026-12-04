@@ -16,6 +16,8 @@ A single click in Files reuses one temporary tab per pane, with its filename in 
 
 Ctrl+W or Cmd+W closes just the active file tab when the editor has focus; bind both in the mod's section and its text-field section, so Cmd+W beats the global `tab.close` there. Give each file tab a right-click menu with Close, Pin or Unpin, Close Others, Close to the Right, and Close All. Keep pinned tabs at the left with a pin icon and preserve their state across reopen. Bulk closes skip pins, close clean files first, and offer Save, Discard or Cancel for each remaining unsaved file. Close Others and Close to the Right use the clicked tab.
 
+The pane has one side or two, left and right or one above the other, each with its own tabs, find bar and footer. A file is on one side at a time. Cmd+\\ and the tab menu's Split Right, Split Down or Move to Other Side send a tab across, never the only tab of the only side. A request with `aside` opens on the other side. A tab can be dragged onto the other side, or toward an edge of an unsplit pane to make a side there, with the file's name beside the pointer and the landing place lit. The side without the keyboard fades by the layout's pane `veil`. The line between the sides drags to resize. A side closes with its last tab, and both come back with the pane. A Markdown file's rendered page can be a tab of the other side that follows the text as it is typed.
+
 ## Built from
 
 Install both `mods/file-editor/` and `mods/editor-links/` and merge the editor key sections. Include `editor-links` in the personal layout's root `link_handlers`. The link handler accepts regular text files, supported images and PDFs, sends `file-editor.open` with the tab and optional selection, and opens or focuses one editor pane per tab. Use Herdr's native editor and Markdown views. Keep drafts and their last-read text in per-tab local storage. Remote saves use a shell on the file's machine. Stage remote media via `hc exec` and render it locally. Use Poppler for PDF, `sips` on macOS or ImageMagick on Linux for image metadata, and Python 3.9+ with a headless Chromium browser for HTML snapshots. Make the browser action serve saved HTML and project assets on an expiring loopback address.
@@ -29,5 +31,7 @@ Treat truncated content as read-only. Compare the last-read text before saving a
 Cmd-click a source path ending in a line and column, edit a line, then close and reopen the pane. The draft returns. An intervening disk edit prompts on save. Opening a second path reuses the pane, and a Markdown selection in preview can be located back in the source.
 
 Pin one of several open files. Close All leaves the pinned tab and asks about unsaved files. Close to the Right leaves the clicked tab and tabs to its left open.
+
+With two files open, Cmd+\\ puts the one shown on a second side and Cmd+Alt+\\ moves the keyboard between them. Close the pane and reopen it: both sides return. Close a side's last tab and the other fills the pane. **Editor: Preview to the Side** on a Markdown file shows its page beside the text, and typing updates it.
 
 Open an image, a two-page PDF, a quoted CSV, an SVG and an HTML file from a local project and a paired core. Verify file details and page controls, and that the HTML snapshot shows linked styles and images while the browser can run the saved page.

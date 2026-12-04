@@ -126,6 +126,8 @@
     "cmd-d": "file-editor.next-same",
     "alt-f3": "file-editor.next-change",
     "alt-shift-f3": "file-editor.prev-change",
+    "cmd-\\": "file-editor.split-right",
+    "cmd-alt-\\": "file-editor.other-side",
     "cmd-shift-f": "file-editor.search-project"
   },
   "mod:file-editor > Input": {
@@ -134,6 +136,8 @@
     "ctrl-w": "file-editor.close",
     "cmd-w": "file-editor.close",
     "cmd-shift-v": "file-editor.preview",
+    "cmd-\\": "file-editor.split-right",
+    "cmd-alt-\\": "file-editor.other-side",
     "ctrl-shift-v": "file-editor.preview"
   },
   "mod:project-search": {

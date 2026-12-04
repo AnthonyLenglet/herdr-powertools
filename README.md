@@ -97,6 +97,7 @@ See each space’s branch, agents and containers. Drag a space into a folder and
 
 - **From a terminal:** Cmd-click `src/app.ts:42:7` and it opens at that line and column.
 - **Previews:** Markdown, images, PDF, CSV, SVG and HTML, with file details in the footer.
+- **Two files at once:** <kbd>Cmd</kbd>+<kbd>\\</kbd> or a dragged tab puts a file on a second side, beside the first or under it. Markdown can show its preview there while you type.
 - **Since the last commit:** a strip beside the text marks the lines added, changed and deleted.
 - **The usual tools:** find and replace, several cursors, line and comment commands.
 
