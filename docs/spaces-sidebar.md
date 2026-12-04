@@ -26,7 +26,7 @@ Right-click a running local DDEV project for **Open site** and **Open Mailpit**.
 
 Placement survives restarts. It is also remembered by project (the repo, else the folder), so the next space opened on a filed project lands in the same folder.
 
-The real order of spaces follows the sidebar, so `space.next`, `space.prev` and `space.select:N` match what is drawn.
+The real order of spaces follows the sidebar, so `space.next`, `space.prev` and `space.select:N` match what is drawn. With Herdr open on two computers, each screen keeps its own sidebar order and moves only the spaces whose place changed in it: on the other screen, the keys can then follow an order it does not draw.
 
 A local space’s menu can open its project folder in an [external app](external-apps.md). It uses the repository’s top folder when the space is in a repository, and the space’s folder otherwise.
 
