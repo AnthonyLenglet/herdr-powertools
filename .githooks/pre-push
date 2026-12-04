@@ -7,7 +7,14 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 fail() { echo "error: pre-push: $1" >&2; exit 1; }
 
 python3 docs/check-shared.py || fail "shared mod helpers differ"
-python3 docs/sync-mods.py --check || fail "the Herdr home is not what the checkout holds: sync, try it in Herdr, then push"
+# The home holds the main checkout's copies, so a linked worktree (git worktree add) is not
+# compared with it, unless POWERTOOLS_SYNC=1.
+if [ "$(git rev-parse --path-format=absolute --git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] ||
+  [ "$POWERTOOLS_SYNC" = 1 ]; then
+  python3 docs/sync-mods.py --check || fail "the Herdr home is not what the checkout holds: sync, try it in Herdr, then push"
+else
+  echo "pre-push: a linked worktree, so the Herdr home is not compared (POWERTOOLS_SYNC=1 compares it)" >&2
+fi
 git diff --quiet HEAD -- packages || echo "pre-push: packages/ has changes not committed; they are what is checked" >&2
 
 # The files under packages/ the pushed commits change: each pushed ref against its remote one, or,

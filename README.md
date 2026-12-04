@@ -265,7 +265,7 @@ python3 docs/sync-mods.py
 
 The `packages/`, `docs/` and other repository files left in the home can then be deleted.
 
-To keep those copies in step with git, turn on the repository's hooks once in each clone: `git config core.hooksPath .githooks`. After a pull, a checkout or a rebase they sync the home. Before a push they check that the home holds what the checkout does (`python3 docs/sync-mods.py --check`), that shared helper copies match (`python3 docs/check-shared.py`), that the tests of every package the push changes pass, and that the gallery files are up to date; `git push --no-verify` skips the checks.
+To keep those copies in step with git, turn on the repository's hooks once in each clone: `git config core.hooksPath .githooks`. After a pull, a checkout or a rebase they sync the home. Before a push they check that the home holds what the checkout does (`python3 docs/sync-mods.py --check`), that shared helper copies match (`python3 docs/check-shared.py`), that the tests of every package the push changes pass, and that the gallery files are up to date; `git push --no-verify` skips the checks. The home holds the main checkout's copies: in a linked worktree (`git worktree add`) the hooks neither sync it nor compare it, unless `POWERTOOLS_SYNC=1` is set.
 
 The gallery check needs Pillow. Set it up once from the repository root so Herdr and your terminal use the same Python for the gallery check.
 

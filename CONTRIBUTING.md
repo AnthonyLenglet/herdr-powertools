@@ -46,7 +46,7 @@ The README's [How the repository works](README.md#how-the-repository-works) expl
 
 3. Try the change by hand in Herdr. The check loads a mod but doesn't click, drag or type in it, so nothing replaces using it.
 
-A bug fix should come with a test when the logic can run under `node`. Before a push, the `pre-push` hook runs the tests of the packages you changed. It also checks that the Herdr home holds what the checkout does, that the shared helpers match and that the gallery files are up to date.
+A bug fix should come with a test when the logic can run under `node`. Before a push, the `pre-push` hook runs the tests of the packages you changed. It also checks that the Herdr home holds what the checkout does (not from a linked worktree, which leaves the home alone), that the shared helpers match and that the gallery files are up to date.
 
 Every pull request also gets the tests, the shared helpers check and the gallery check from GitHub Actions. They can't run Herdr, so trying the change by hand stays with you.
 
