@@ -1,6 +1,6 @@
 ---
 name: herdr-update
-description: Herdr update check. Compares this setup's clones and custom mods with what changed in Herdr and in herdr-core since they were last checked, and reports what breaks, what to port and what's new. Use after Herdr or herdr-core updates itself, when the owner asks what a new Herdr or core version means for this setup, or before porting the clones.
+description: Herdr update check. Compares this setup's clones and custom mods with what changed in Herdr and in herdr-core since they were last checked, and reports what breaks, what to port and what's new. It also checks whether the issues and pull requests labeled `blocked: upstream` can move. Use after Herdr or herdr-core updates itself, when the owner asks what a new Herdr or core version means for this setup, whether a blocked issue is unblocked yet, or before porting the clones.
 ---
 
 # Check a Herdr update
@@ -9,7 +9,7 @@ This setup's mods and layout were built against one Herdr version. Herdr has sin
 
 Two programs update, each with its own version, repository and changelog: the app (`herdr-app`, `herdrdev/herdr-app`) and the core (`hc`, `herdrdev/herdr-core`). The core can update without the app: Settings → Updates and `app.update_core` move it on their own. A check covers both ranges. When only the core moved, it is a **core-only check**: steps 3 and the app parts of 4 and 5 have nothing to read, since the clones and their originals are app files.
 
-Use the scratchpad (outside Claude Code: `$TMPDIR/herdr-update`) for upstream sources and comparisons. The only repository write during a release check is its entry in `checks.md` (step 7). **The run ends with the report.**
+Use the scratchpad (outside Claude Code: `$TMPDIR/herdr-update`) for upstream sources and comparisons. The only repository write during a release check is its entry in `checks.md` (step 8): nothing is posted to GitHub, and no label is changed. **The run ends with the report.**
 
 `AGENTS.md` is the map of the setup: "What is custom" lists each mod and points to its notes in `docs/agents/`. Those say what the mod is and what it stands on, and their "Behavior to preserve" headings say what must keep working. Read it and every file in `docs/agents/` in full first. Run every command from this repository's checkout: its paths are relative to it. The installed copies and Herdr's own files (`mods/`, `layouts/`, `update-notes.json`, the `*.error` files) are in the Herdr home, `~/.config/herdr-app` (`$HERDR_APP_HOME` when set).
 
@@ -22,7 +22,7 @@ Use the scratchpad (outside Claude Code: `$TMPDIR/herdr-update`) for upstream so
 - **Core start:** the `core` `to` version of the newest entry in `checks.md` that names one. An older entry without one: the newest herdr-core release dated on or before that entry's date (`gh api "repos/herdrdev/herdr-core/tags"`, and the dates in its changelog), and say in the report that it was inferred.
 - **Core installed:** `version` in `hc server status --json`, the core that is running. `hc --version` is the installed binary; if the two differ, the core has not restarted into the update yet: check up to the running version and say so in **Health**.
 
-If start is the installed version and core start is core installed, report both checked versions and any open items, then stop before fetching or writing a log entry. Otherwise fetch what moved, once, into the scratchpad. The app:
+If start is the installed version and core start is core installed, run step 6 anyway, since a Herdr issue can move between releases. Report both checked versions, any open items and step 6's results, then stop before fetching or writing a log entry. Otherwise fetch what moved, once, into the scratchpad. The app:
 
 ```sh
 gh api "repos/herdrdev/herdr-app/contents/CHANGELOG.md?ref=v<installed>" -H "Accept: application/vnd.github.raw" > <scratch>/CHANGELOG.md
@@ -124,7 +124,32 @@ Done when: every change in those files is matched to an item from step 4 or repo
 
 When the app compare lists more than about 20 files, give steps 3, 4 and 5 each to its own subagent, in parallel. Give each its step number, the start and installed versions, the scratchpad path and `AGENTS.md`. The step-5 agent also gets the changelog and matches against it itself. Each returns items as `{ kind, version, item or file, mods touched, proposal }`, and no report. Merge them into the report.
 
-## 6. The report
+## 6. Issues blocked upstream
+
+An issue or pull request here that needs a change in Herdr first has the label `blocked: upstream`. It links the Herdr issue it waits on, in its body or in a comment (`CONTRIBUTING.md`). List the open ones:
+
+```sh
+gh issue list --label "blocked: upstream" --state open --json number,title,url,body,comments
+gh pr list --label "blocked: upstream" --state open --json number,title,url,body,comments
+```
+
+For each one, read its body and every comment. They say what it needs and what would settle it (a "Done when", or the owner's reply). Find every upstream reference: `herdrdev/herdr-app#N`, `herdrdev/herdr-core#N`, or a `github.com/herdrdev/<repo>/issues/N` or `/pull/N` link. If one names no reference, say so, and say in a line what it waits on. For each reference:
+
+- Read its state and latest comments, because a maintainer may have proposed a design or a workaround, or declined. For an issue: `gh issue view N -R herdrdev/<repo> --json state,stateReason,closedAt,updatedAt,closedByPullRequestsReferences,comments`. For a pull request: `gh pr view N -R herdrdev/<repo> --json state,mergedAt,mergeCommit,comments`.
+- If it was closed as completed or merged, find the commit that did it (the closing pull request's merge commit). `gh api "repos/herdrdev/<repo>/compare/v<installed>...<sha>" --jq .status` answers `behind` or `identical` when the installed tag already holds the commit. For the core, compare against the running core's tag. Then read what the commit gives, in the source and in `api/released/` or `herdr.d.ts`. Check that it meets the need the issue states, rather than trusting the title.
+- If it is still open, hold the need against the items of steps 4 and 5 too. A release can lift the limit without closing the issue, and then the item is also filed under **Lifts a limit**.
+
+Give each labeled issue or pull request one of these verdicts:
+
+- **Unblocked:** an installed version gives what it needs. Name the version and the API or behavior, and the mods and files it touches. Propose the fix, removing the label and a comment on the issue.
+- **Fixed upstream, not installed:** the change is merged, but no installed version has it. Name the release that has it, or say none does yet.
+- **Partly:** what upstream now gives and what still waits.
+- **Declined upstream:** closed as not planned. Give the reason upstream gave. Propose another way or closing the issue here, as the owner's decision.
+- **Still blocked:** each reference's state and last activity, in one line.
+
+Done when: every open labeled issue and pull request has a verdict and the state of each of its upstream references.
+
+## 7. The report
 
 In the chat, in this order. An empty section keeps its heading and says "None."
 
@@ -132,12 +157,13 @@ In the chat, in this order. An empty section keeps its heading and says "None."
 2. **Open from earlier checks:** the open items from `checks.md`, with their entry's date.
 3. **Health:** the results of step 2.
 4. **Moves what a workaround stands on**, 5. **Replaces a mod**, 6. **Lifts a limit:** one item each. Give the version and the item, the mods it touches, what it means for them and what is proposed. Mark silent changes from step 5.
-7. **The originals:** for each clone, the hunks to port, then each hunk set aside with its reason, one line each. Then what the stand-ins have that the custom mods lack.
-8. **Everything else:** grouped by version, one line per item: what it is, why it matters, how it could be used.
-9. **Source files set aside:** one line per file.
-10. **Proposed changes:** a numbered list of every edit the report suggests. Name the files, and the "Behavior to preserve" items to try again by hand. Mark the ones that need the owner's decision.
+7. **Blocked upstream:** the results of step 6, one line per issue or pull request (`#7`, its title, its verdict, each upstream reference with its state). List the unblocked ones first.
+8. **The originals:** for each clone, the hunks to port, then each hunk set aside with its reason, one line each. Then what the stand-ins have that the custom mods lack.
+9. **Everything else:** grouped by version, one line per item: what it is, why it matters, how it could be used.
+10. **Source files set aside:** one line per file.
+11. **Proposed changes:** a numbered list of every edit the report suggests, including step 6's fixes, label removals and issue comments. Name the files, and the "Behavior to preserve" items to try again by hand. Mark the ones that need the owner's decision.
 
-## 7. The log
+## 8. The log
 
 Add an entry at the top of `checks.md`, under its title:
 
@@ -160,6 +186,7 @@ Make a proposed change only after the owner names it. Then:
 - Run the affected package’s tests and use its mod notes to try interactions beyond the native check’s initial render. For a change to a shared helper, run `python3 docs/check-shared.py` too.
 - For a lifted limit, use what Herdr now gives. Delete the workaround and its note in `AGENTS.md` or `docs/agents/`, and its example in step 4 here if it has one.
 - Try again the "Behavior to preserve" items the report named, and say which could not be driven from a shell.
+- For an unblocked issue, make the fix as for any other change. Remove the `blocked: upstream` label (`gh issue edit N --remove-label "blocked: upstream"`) and post a comment only after the owner approves the text. The comment names the Herdr version that unblocked it. Close the issue only when the fix is pushed, or leave it for the pull request that fixes it.
 - In `checks.md`, move the item under "Settled", marked `made` or `declined`.
 
 Advance the clone baseline through consecutive settled entries in release order. A core-only entry never moves it: the clones copy app files. An earlier open entry holds the baseline at the last fully settled version. Update `from version <old>` in the clone entries of "What is custom" and in the clones' notes in `docs/agents/`, the supported Herdr version in the README's install section, and `(version <old>)` in the clone notices in `NOTICE`. Other version mentions date a fact ("since 0.1.17") or identify a patch target.

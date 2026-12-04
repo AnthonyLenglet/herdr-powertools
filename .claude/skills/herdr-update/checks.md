@@ -1,6 +1,6 @@
 # Herdr update checks
 
-Newest first. Each entry is written by the `herdr-update` skill (see its step 7 for the format).
+Newest first. Each entry is written by the `herdr-update` skill (see its step 8 for the format).
 
 ## 2026-12-03: 0.1.19 → 0.1.20, core 0.1.23 → 0.1.23
 
