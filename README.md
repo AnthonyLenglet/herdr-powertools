@@ -276,6 +276,8 @@ python3 -m venv .venv
 
 The hook uses `python3` from its PATH when there is no `.venv/bin/python`.
 
+To send a fix or propose a feature, read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
 ## License
 
 Herdr Power Tools and the parts derived from Herdr are Apache-2.0. The bundled Material Icon Theme icons, Back and Forward, Quick Actions and the macOS notification listener adapted for Spotify Mini are MIT. [LICENSE](LICENSE) · [NOTICE](NOTICE)
