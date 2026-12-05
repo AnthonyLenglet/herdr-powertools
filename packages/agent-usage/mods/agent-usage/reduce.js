@@ -107,6 +107,21 @@ function homeLike(p) {
 }
 function base(p) { const s = p.replace(/\/+$/, ""); const i = s.lastIndexOf("/"); return i >= 0 ? s.slice(i + 1) || s : s; }
 function parent(p) { const s = p.replace(/\/+$/, ""); const i = s.lastIndexOf("/"); return i > 0 ? base(s.slice(0, i)) : ""; }
+// The folders above a project, the nearest first: /one/code/app gives ["code", "one"].
+function above(p) { return p.replace(/\/+$/, "").split("/").slice(0, -1).filter(Boolean).reverse(); }
+// A folder's name as two projects' folders are compared by: on Windows the same in any case.
+function same(x, s) { return WIN_PATH.test(x.path) ? s.toLowerCase() : s; }
+// What tells projects of one name on one machine apart: for each, the folders above it, as few
+// as make them all differ ("one/code" and "two/code" for /one/code/app and /two/code/app), the
+// same number for each, or all a shorter path has. Two paths that differ only by a slash at the
+// end or a doubled one are two projects with the same folders, and get the same mark.
+function apart(list) {
+  const ups = list.map((x) => above(x.path));
+  const most = Math.max(...ups.map((u) => u.length));
+  let n = 1;
+  while (n < most && new Set(ups.map((u, i) => same(list[i], u.slice(0, n).join("/")))).size < list.length) n++;
+  return ups.map((u) => u.slice(0, n).reverse().join("/"));
+}
 
 // docs: [{ machine: null | name, doc }], every one that answered.
 export function prepare(docs, now) {
@@ -202,13 +217,28 @@ export function prepare(docs, now) {
     recent.clear();
     for (const [k, v] of merged) recent.set(k, v);
   }
-  // A name shared by two projects gets its parent folder, or its machine, beside it.
+  // A name shared by two projects gets what tells them apart beside it: the parent folder when
+  // every parent differs. Else, for those on one machine, as many folders above as differ (`dim`),
+  // and the machine when they are not all on one (`far`, set only here). The machine is named by
+  // the dialog, which knows what this computer is called, so no name of it is written here.
   const byName = new Map();
-  for (const pr of projects.values()) { const l = byName.get(pr.name) ?? []; l.push(pr); byName.set(pr.name, l); }
+  for (const pr of projects.values()) {
+    // "Other folders" has no path, so it gets no mark and is compared with nothing.
+    if (pr.key === SCRATCH_KEY) continue;
+    const l = byName.get(pr.name) ?? []; l.push(pr); byName.set(pr.name, l);
+  }
+  const others = projects.get(SCRATCH_KEY)?.name;
   for (const l of byName.values()) {
-    if (l.length < 2) continue;
-    const parents = new Set(l.map((x) => x.parent));
-    for (const x of l) x.dim = parents.size === l.length ? x.parent : (x.machine ?? "this Mac");
+    // A folder that is itself named "Other folders" shares its name with that row, also alone.
+    if (l.length + (l[0].name === others ? 1 : 0) < 2) continue;
+    if (new Set(l.map((x) => same(x, x.parent))).size === l.length) { for (const x of l) x.dim = x.parent; continue; }
+    const far = new Set(l.map((x) => x.machine)).size > 1;
+    const byMachine = new Map();
+    for (const x of l) { const near = byMachine.get(x.machine) ?? []; near.push(x); byMachine.set(x.machine, near); }
+    for (const near of byMachine.values()) {
+      const marks = near.length > 1 ? apart(near) : [""];
+      near.forEach((x, i) => { x.dim = marks[i]; x.far = far; });
+    }
   }
   top.sort((a, b) => b.tok - a.tok);
   // blocked: OrbStack's volumes did not answer on some machine (collector v1).
