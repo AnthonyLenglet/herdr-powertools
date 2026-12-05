@@ -13,12 +13,17 @@ const SCRIPT = path.join(HERE, 'collect.mjs');
 const NOW = Date.parse('2026-11-24T12:00:00Z'); // 13:00 in Rome: today is 2026-11-24
 const TZ = 'Europe/Rome';
 const HAS_RG = spawnSync('rg', ['--version']).status === 0;
+const WIN = process.platform === 'win32';
 const EMPTY_PATH = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-nopath-'));
 
 // A fake `docker`: answers ps, inspect, cp and exec (find, tar) from $FAKE_DOCKER_ROOT, where
 // containers.json describes the containers and <id>/fs holds each one's files. Every call is
 // logged to $FAKE_DOCKER_ROOT/log. FAKE_DOCKER_HANG makes it never answer.
+// The collector is told to run it with HERDR_USAGE_DOCKER (DOCKER, below), as `node <the script>`:
+// Windows starts no script by its name. It is also first on PATH, for the one run without the
+// variable, where a `#!` line works.
 const FAKE_BIN = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-fakebin-'));
+const DOCKER = JSON.stringify([process.execPath, path.join(FAKE_BIN, 'docker')]);
 fs.writeFileSync(path.join(FAKE_BIN, 'docker'), `#!${process.execPath}
 const fs = require('fs'), path = require('path');
 const R = process.env.FAKE_DOCKER_ROOT || '/nonexistent';
@@ -312,7 +317,7 @@ function argsFor(mode, home, extra) {
   if (mode === 'eval') return ['--input-type=module', '-e', fs.readFileSync(SCRIPT, 'utf8'), '--', ...flags];
   return [SCRIPT, ...flags, ...(mode === 'norg' ? ['--no-rg'] : [])];
 }
-const envFor = (home, env) => ({ ...process.env, TZ, PATH: `${FAKE_BIN}${path.delimiter}${process.env.PATH}`, FAKE_DOCKER_ROOT: path.join(home, '.fake-docker'), ...env });
+const envFor = (home, env) => ({ ...process.env, TZ, PATH: `${FAKE_BIN}${path.delimiter}${process.env.PATH}`, HERDR_USAGE_DOCKER: DOCKER, FAKE_DOCKER_ROOT: path.join(home, '.fake-docker'), ...env });
 function run(home, extra = [], mode = 'file', env = {}) {
   const r = spawnSync(process.execPath, argsFor(mode, home, extra), { env: envFor(home, env), encoding: 'utf8', maxBuffer: 1 << 28 });
   if (r.status !== 0) throw new Error(`exit ${r.status}: ${r.stderr}`);
@@ -342,14 +347,16 @@ const base = run(fx.home, ['--no-state']);
 
 test('ripgrep, plain Node, no rg on PATH and the -e form give the same document', () => {
   const norg = run(fx.home, ['--no-state'], 'norg');
-  const nopath = run(fx.home, ['--no-state'], 'file', { PATH: FAKE_BIN }); // docker but no rg
-  const evalForm = run(fx.home, ['--no-state'], 'eval');
+  // docker but no rg. Without the variable where a script on PATH can be started: `docker` from PATH.
+  const nopath = run(fx.home, ['--no-state'], 'file', { PATH: FAKE_BIN, ...(WIN ? {} : { HERDR_USAGE_DOCKER: '' }) });
   assert.equal(norg.took.via, 'node');
   assert.equal(nopath.took.via, 'node');
   if (HAS_RG) assert.equal(base.took.via, 'rg');
   assert.deepEqual(stable(norg), stable(base));
   assert.deepEqual(stable(nopath), stable(base));
-  assert.deepEqual(stable(evalForm), stable(base));
+  // The script's text is longer than a Windows command line may be: a Windows host runs it from a
+  // copy instead (remote-run.js).
+  if (!WIN) assert.deepEqual(stable(run(fx.home, ['--no-state'], 'eval')), stable(base));
 });
 
 test('document shape', () => {
@@ -397,6 +404,130 @@ test('projects: first cwd of the session, worktrees collapsed, containers on the
   ]);
   const cx = pick(base.rows, { where: 'container', agent: 'codex' })[0];
   assert.deepEqual([cx.in, cx.cr, cx.out], [6, 4, 5]);
+});
+
+// Windows paths as data, so this runs everywhere: a drive letter first, `\` between the parts.
+function winHome() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-win-'));
+  const P = path.join(home, '.claude', 'projects');
+  const session = (dir, n, cwd, day = '24') => {
+    const id = `bbbbbbbb-0000-0000-0000-00000000000${n}`;
+    put(path.join(P, dir, `${id}.jsonl`), jl(
+      { type: 'user', cwd, sessionId: id, timestamp: `2026-11-${day}T08:59:00Z` },
+      asst(id, `w${n}`, `2026-11-${day}T09:00:00Z`, 'claude-opus-5-5', { in: n, out: n }, { cwd }),
+    ));
+  };
+  return { home, session };
+}
+
+test('projects: a worktree under .claude\\worktrees of a Windows path is its repository', () => {
+  const { home, session } = winHome();
+  session('C--code-app', 1, 'C:\\code\\app');
+  session('C--code-app--claude-worktrees-feat', 2, 'C:\\code\\app\\.claude\\worktrees\\feat');
+  session('c--code-app--claude-worktrees-fix-sub', 3, 'c:\\code\\app\\.claude\\worktrees\\fix\\sub'); // a folder of the worktree
+  session('D--work-site--claude-worktrees-a', 4, 'D:/work/site/.claude/worktrees/a'); // written with `/`
+  // Not a Windows path: on macOS and Linux a backslash is a character of the folder's name.
+  session('-srv-www-odd', 5, '/srv/www/odd\\.claude\\worktrees\\x');
+  const d = run(home, ['--no-state', '--no-devcontainers']);
+  const n = Object.fromEntries(d.rows.map((r) => [r.project, r.n]));
+  assert.deepEqual(n, { 'C:\\code\\app': 2, 'c:\\code\\app\\sub': 1, 'D:/work/site': 1, '/srv/www/odd\\.claude\\worktrees\\x': 1 });
+  // What the dialog makes of them: the worktrees are no projects of their own.
+  const names = Object.values(prepare([{ machine: null, doc: d }], NOW).projects).map((p) => p.path).sort();
+  assert.deepEqual(names, ['/srv/www/odd\\.claude\\worktrees\\x', 'C:/code/app', 'C:/code/app/sub', 'D:/work/site']);
+});
+
+test('history kept before Windows worktrees were mapped: their days move to the repository, and are counted once', () => {
+  const { home, session } = winHome();
+  session('C--code-app', 1, 'C:\\code\\app', '10');
+  session('C--code-app--claude-worktrees-feat', 2, 'C:\\code\\app\\.claude\\worktrees\\feat', '10');
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-state-'));
+  const row = (d, project, n, extra = {}) => ({ d, h: null, agent: 'claude', where: 'host', box: null, project, model: 'claude-opus-5-5', sub: false, n: 1, in: n, out: n, cr: 0, cw: 0, cost: null, ...extra });
+  const sess = (d, project, n = 1) => ({ d, agent: 'claude', where: 'host', box: null, project, n });
+  const wt = 'C:\\code\\app\\.claude\\worktrees\\feat';
+  const old = { v: 1,
+    rows: [
+      row('2026-11-10', 'C:\\code\\app', 1), row('2026-11-10', wt, 2), // still in the transcripts
+      // The same day and worktree, but another model's and another agent's sessions, whose transcripts are gone.
+      row('2026-11-10', wt, 7, { model: 'claude-sonnet-5-5' }), row('2026-11-10', wt, 4, { agent: 'codex', model: 'gpt-x' }),
+      row('2026-09-01', 'C:\\code\\app', 10, { cost: 0.5 }), row('2026-09-01', wt, 20, { cost: 0.25 }), // long gone from them
+      row('2026-09-02', wt, 30),
+      row('2026-09-02', '/srv/www/odd\\.claude\\worktrees\\x', 7), // no Windows path: left alone
+      row('2026-09-02', wt, 40, { where: 'container', box: 'app' }), // a container's project is its label: left alone
+    ],
+    sessions: [sess('2026-11-10', 'C:\\code\\app'), sess('2026-11-10', wt), sess('2026-09-01', 'C:\\code\\app', 2), sess('2026-09-01', wt, 3),
+      { ...sess('2026-11-10', wt, 6), agent: 'codex' }] };
+  const hfile = path.join(state, 'history.json');
+  fs.writeFileSync(hfile, JSON.stringify(old));
+  const flags = ['--state', state, '--no-devcontainers'];
+  const one = run(home, flags);
+  const of = (doc, key, d, f = {}) => pick(doc[key], { d, where: 'host', ...f }).map((r) => [r.project, r.n, r.in ?? null, r.cost ?? null]).sort();
+  const opus = { agent: 'claude', model: 'claude-opus-5-5' };
+  assert.deepEqual(of(one, 'rows', '2026-11-10', opus), [['C:\\code\\app', 2, 3, null]]); // the scan reads both sessions: its row, the worktree's kept one dropped
+  assert.deepEqual(of(one, 'rows', '2026-11-10', { model: 'claude-sonnet-5-5' }), [['C:\\code\\app', 1, 7, null]]); // not read any more: moved
+  assert.deepEqual(of(one, 'rows', '2026-11-10', { agent: 'codex' }), [['C:\\code\\app', 1, 4, null]]);
+  assert.deepEqual(of(one, 'sessions', '2026-11-10', { agent: 'codex' }), [['C:\\code\\app', 6, null, null]]);
+  assert.deepEqual(of(one, 'rows', '2026-09-01'), [['C:\\code\\app', 2, 30, 0.75]]);
+  assert.deepEqual(of(one, 'rows', '2026-09-02'), [['/srv/www/odd\\.claude\\worktrees\\x', 1, 7, null], ['C:\\code\\app', 1, 30, null]]);
+  assert.deepEqual(of(one, 'sessions', '2026-11-10', { agent: 'claude' }), [['C:\\code\\app', 2, null, null]]);
+  assert.deepEqual(of(one, 'sessions', '2026-09-01'), [['C:\\code\\app', 5, null, null]]);
+  const kept = JSON.parse(fs.readFileSync(path.join(state, 'history.json'), 'utf8'));
+  assert.equal(kept.paths, 1);
+  assert.equal(kept.rows.some((r) => r.where === 'host' && r.project === wt), false);
+  assert.equal(pick(kept.rows, { where: 'container' })[0].project, wt);
+  // The next runs find nothing to move and add nothing up again.
+  const two = run(home, flags);
+  assert.deepEqual(two.rows, one.rows);
+  assert.deepEqual(two.sessions, one.sessions);
+  assert.equal(fs.readFileSync(hfile, 'utf8'), JSON.stringify(kept));
+  // An older collector wrote the file in between: `paths` is gone, and the worktree's rows are back
+  // for the day it can still read. They are not added to the repository's a second time.
+  fs.writeFileSync(hfile, JSON.stringify({ v: 1, rows: [...kept.rows, row('2026-11-10', wt, 2)], sessions: [...kept.sessions, sess('2026-11-10', wt)] }));
+  const three = run(home, flags);
+  assert.deepEqual(three.rows, one.rows);
+  assert.deepEqual(three.sessions, one.sessions);
+  assert.equal(fs.readFileSync(hfile, 'utf8'), JSON.stringify(kept));
+  // A repository at a drive's root is left alone, as one at / is.
+  session('C---claude-worktrees-x', 9, 'C:\\.claude\\worktrees\\x');
+  assert.equal(pick(run(home, ['--no-state', '--no-devcontainers']).rows, { project: 'C:\\.claude\\worktrees\\x' }).length, 1);
+});
+
+test('a dev container of a Windows folder is named by the folder, in kept history too', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-winbox-'));
+  const D = path.join(home, '.fake-docker');
+  const win = 'c:\\Users\\me\\code\\winbox';
+  const odd = '/srv/www/odd\\box'; // no Windows path: the folder's name has a backslash
+  const box = (ch, name, folder, day) => {
+    const id = ch.repeat(64);
+    const S = `${ch.repeat(8)}-0000-0000-0000-000000000001`;
+    put(path.join(D, id, 'fs', 'root/.claude/projects/-workspace', `${S}.jsonl`), jl(
+      { type: 'user', cwd: '/workspace', sessionId: S, timestamp: `2026-11-${day}T08:59:00Z` },
+      asst(S, `box-${ch}`, `2026-11-${day}T09:00:00Z`, 'claude-opus-5-5', { in: 2, out: 2 }, { cwd: '/workspace' }),
+    ));
+    return { id, name, running: false, finished: '2026-11-24T09:30:00Z', user: 'root', labels: { 'devcontainer.local_folder': folder } };
+  };
+  const tree = 'C:\\code\\app\\.claude\\worktrees\\feat'; // a container opened on a worktree
+  put(path.join(D, 'containers.json'), JSON.stringify([box('c', 'win-1', win, '10'), box('d', 'odd-1', odd, '11'), box('e', 'tree-1', tree, '12')]));
+  const rows = (doc) => doc.rows.map((r) => [r.d, r.where, r.box, r.project, r.n, r.in]);
+  const now = [['2026-11-10', 'container', 'winbox', win, 1, 2], ['2026-11-11', 'container', 'odd\\box', odd, 1, 2], ['2026-11-12', 'container', 'feat', tree, 1, 2]];
+  assert.deepEqual(rows(run(home, ['--no-state'])), now);
+  // History from before: the box was the whole folder. One day is still in the transcripts, one is not.
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-state-'));
+  const row = (d, n) => ({ d, h: null, agent: 'claude', where: 'container', box: win, project: win, model: 'claude-opus-5-5', sub: false, n: 1, in: n, out: n, cr: 0, cw: 0, cost: null });
+  // And a session on the host in that worktree: the container's project is the same folder, and the host's row still moves.
+  fs.writeFileSync(path.join(state, 'history.json'), JSON.stringify({ v: 1,
+    rows: [row('2026-11-10', 2), row('2026-09-01', 5), { ...row('2026-09-01', 3), where: 'host', box: null, project: tree }],
+    sessions: [{ d: '2026-11-10', agent: 'claude', where: 'container', box: win, project: win, n: 1 }] }));
+  const one = run(home, ['--state', state]);
+  assert.deepEqual(rows(one), [['2026-09-01', 'container', 'winbox', win, 1, 5], ['2026-09-01', 'host', null, 'C:\\code\\app', 1, 3], ...now]);
+  assert.deepEqual(one.sessions.map((s) => [s.d, s.box, s.n]), [['2026-11-10', 'winbox', 1], ['2026-11-11', 'odd\\box', 1], ['2026-11-12', 'feat', 1]]);
+  assert.deepEqual(rows(run(home, ['--state', state])), rows(one));
+  // An older collector wrote the file in between: the day it can still read is back under the whole folder.
+  const hfile = path.join(state, 'history.json');
+  const kept = JSON.parse(fs.readFileSync(hfile, 'utf8'));
+  assert.equal(kept.paths, 1);
+  fs.writeFileSync(hfile, JSON.stringify({ v: 1, rows: [...kept.rows, row('2026-11-10', 2)], sessions: kept.sessions }));
+  assert.deepEqual(rows(run(home, ['--state', state])), rows(one));
+  assert.equal(JSON.parse(fs.readFileSync(hfile, 'utf8')).rows.length, kept.rows.length);
 });
 
 test('Claude cost: session cost spread by weight, rate elsewhere, null without one', () => {
@@ -737,7 +868,7 @@ test('containers: an exited one is read once, a running one only for what change
 });
 
 test('docker absent, or not answering, leaves the host part as it was', () => {
-  const absent = run(fx.home, ['--no-state'], 'file', { PATH: EMPTY_PATH });
+  const absent = run(fx.home, ['--no-state'], 'file', { PATH: EMPTY_PATH, HERDR_USAGE_DOCKER: '' });
   assert.equal(absent.took.docker, 'absent');
   assert.equal(pick(absent.rows, { where: 'container' }).length, 0);
   assert.deepEqual(pick(absent.rows, { where: 'host', agent: 'codex' }), pick(base.rows, { where: 'host', agent: 'codex' }));
@@ -747,6 +878,14 @@ test('docker absent, or not answering, leaves the host part as it was', () => {
     assert.ok(Date.now() - t0 < 3000, 'no hang');
     assert.equal(hung.took.docker, 'timeout');
     assert.equal(pick(hung.rows, { where: 'container' }).length, 0);
+  }
+  // A program named by the variable that is not there, and a variable that names none.
+  const gone = run(fx.home, ['--no-state'], 'file', { HERDR_USAGE_DOCKER: JSON.stringify([path.join(EMPTY_PATH, 'no-docker')]) });
+  assert.equal(gone.took.docker, 'absent');
+  for (const bad of ['docker', '[]', '["docker", 1]']) {
+    const d = run(fx.home, ['--no-state'], 'file', { HERDR_USAGE_DOCKER: bad });
+    assert.equal(d.took.docker, 'HERDR_USAGE_DOCKER is not a JSON array of strings', bad);
+    assert.deepEqual(pick(d.rows, { where: 'host' }), pick(base.rows, { where: 'host' }));
   }
 });
 
@@ -766,7 +905,7 @@ test('host-only collection skips Docker in both launch modes and preserves hidde
   assert.equal(run(h.home, flags, 'file', down).took.docker, 'Cannot connect to the Docker daemon');
   dockerLog(h);
 
-  for (const mode of ['file', 'eval']) {
+  for (const mode of WIN ? ['file'] : ['file', 'eval']) { // no -e form on Windows: see the first test
     const disabled = run(h.home, [...flags, '--no-devcontainers'], mode, down);
     assert.deepEqual(dockerLog(h), []);
     assert.ok(!('docker' in disabled.took));
