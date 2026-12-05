@@ -43,6 +43,8 @@ import * as remote from "./remote.js";
 import * as fieldKeys from "./fieldkeys.js";
 import * as previews from "./preview.js";
 import { formatShortcut } from "./shortcut.js";
+import { scanMarkdownImages } from "./markdown-images.mjs";
+import { closeMedia, mediaFor, prepareMedia, retryMedia } from "./markdown-media.js";
 
 const MOD = "file-editor";
 // The pane's name while it shows no file.
@@ -192,6 +194,7 @@ export default class FileEditor extends View {
     if (this.menu) return;
     this.store();
     if (this.tab) this.say(null);
+    await Promise.all(this.docs.map(d => this.clearMarkdown(d)));
     await Promise.all(this.docs.map(d => previews.discard(d.media?.dir)));
   }
 
@@ -414,7 +417,7 @@ export default class FileEditor extends View {
         reveal(d);
         this.head(d, cx);
         if (d.preview && this.shown(d)) this.refreshPreview(d, cx);
-        if (this.pageBeside(d)) this.links(d);
+        if (this.pageBeside(d)) this.refreshMarkdown(d, cx);
       } catch (e) {
         d.error = "This file can't be shown (too large, or unreadable)";
         console.log(`${MOD}: ${d.path}: ${e}`);
@@ -451,7 +454,7 @@ export default class FileEditor extends View {
         if (!this.docs.includes(d)) return;
         this.textStats(d);
         // The page beside follows the typing, a burst at a time.
-        if (this.pageBeside(d)) this.links(d);
+        if (this.pageBeside(d)) this.refreshMarkdown(d, cx);
         cx.notify();
       });
     }
@@ -484,7 +487,8 @@ export default class FileEditor extends View {
     if (d.of) return this.look(d.of, cx);
     if (previews.binary(d.kind)) return this.refreshPreview(d, cx);
     this.measure(d, cx);
-    if (d.preview && this.shown(d)) this.refreshPreview(d, cx);
+    const page = d.markdown && this.pageBeside(d);
+    if ((d.preview && this.shown(d)) || (page && this.shown(page))) this.refreshPreview(d, cx);
     if (!d.state || d.looking || d.saving || d.csvEdit || d.notice === "changed") return;
     const path = d.path;
     d.looking = true;
@@ -530,12 +534,36 @@ export default class FileEditor extends View {
     });
   }
 
+  refreshMarkdown(d, cx, mode) {
+    if (!d.markdown) return;
+    let preview = d.markdownPreview;
+    if (preview?.source !== d.text) {
+      const links = edit.markdownLinks(d.text);
+      const blocks = d.text.includes("![") && app()?.platform !== "windows" ? scanMarkdownImages(links?.text ?? d.text) : null;
+      const paths = blocks?.filter(block => block.type === "image").map(block => block.path) ?? [];
+      if (!paths.length && preview?.paths.length) closeMedia(d);
+      preview = d.markdownPreview = { source: d.text, links, blocks, paths };
+      this.indexPreviewMatches(d);
+    }
+    if (preview.paths.length) prepareMedia(d, preview.paths, cx, mode);
+  }
+
+  clearMarkdown(d, cx) {
+    const preview = d.markdownPreview;
+    d.markdownPreview = null;
+    if (preview?.paths.length) return closeMedia(d, cx);
+  }
+
   // Text previews use the draft. Raster and PDF data is refreshed when the file changes.
   refreshPreview(d, cx, force = false) {
+    d = d.of ?? d;
+    if (!this.docs.includes(d)) return;
+    if (d.markdown && d.state && (d.preview || this.pageBeside(d))) {
+      return this.refreshMarkdown(d, cx, force ? "reload" : "check");
+    }
     const { kind, path, on, text } = d, binary = previews.binary(kind);
-    if (!this.docs.includes(d) || (!binary && (!d.preview || !d.state))) return;
+    if (!binary && (!d.preview || !d.state)) return;
     if (kind === "csv") { this.loadCsv(d); return; }
-    if (kind === "markdown") return this.links(d);
     if (!binary && kind !== "svg" && kind !== "html") return;
     if (d.previewJob) {
       if ((force && kind !== "image") || path !== d.previewJob.path || kind !== d.previewJob.kind || (!binary && text !== d.previewJob.text)) d.previewAgain = true;
@@ -594,13 +622,6 @@ export default class FileEditor extends View {
         }
       }
     });
-  }
-
-  // The rendered page's text: the Markdown with its plain web URLs as links (page()).
-  links(d) {
-    if (d.markdownSource === d.text) return;
-    d.markdownSource = d.text;
-    d.markdownLinks = edit.markdownLinks(d.text);
   }
 
   textStats(d, text = d.text) {
@@ -705,7 +726,7 @@ export default class FileEditor extends View {
     this.mark(d);
     this.store();
     if (d.preview && this.shown(d)) this.refreshPreview(d, cx);
-    if (this.pageBeside(d)) this.links(d);
+    if (this.pageBeside(d)) this.refreshMarkdown(d, cx);
   }
 
   // Reads the file as the last commit has it, when that is not what was read before: the
@@ -1002,7 +1023,7 @@ export default class FileEditor extends View {
       this.docs.push(this.pageDoc(d, to));
       this.labels = null;
       to.active = pageOf(d.id);
-      this.links(d);
+      this.refreshMarkdown(d, cx);
     }
     this.resettle(was);
     this.store();
@@ -1017,6 +1038,8 @@ export default class FileEditor extends View {
   }
 
   releaseDoc(d) {
+    const source = d.of ?? d;
+    if (!d.of || !source.preview) this.clearMarkdown(source);
     d.state?.release();
     d.csvScroll?.release();
     previews.discard(d.media?.dir);
@@ -1065,6 +1088,7 @@ export default class FileEditor extends View {
   // editor is not drawn yet, so that waits a moment (it also has to be drawn to scroll).
   unpreview(d, range, cx) {
     if (!d?.preview) return;
+    if (!this.pageBeside(d)) this.clearMarkdown(d);
     this.finishCsv(d, cx);
     d.preview = false; d.place = null;
     this.store();
@@ -1098,6 +1122,18 @@ export default class FileEditor extends View {
       f.at = from < 0 ? 0 : from;
       this.at(d, f.matches[f.at]);
     }
+    this.indexPreviewMatches(d);
+  }
+
+  indexPreviewMatches(d) {
+    if (!d || !this.shown(d)) return;
+    const f = d.side.find;
+    f.highlights = null;
+    if (!f.open || !f.matches.length || (!d.preview && !this.pageBeside(d))) return;
+    const preview = d.markdownPreview?.source === d.text ? d.markdownPreview : null;
+    const length = (preview?.links?.text ?? d.text).length;
+    const blocks = preview?.blocks ?? [{ type: "text", start: 0, end: length }];
+    f.highlights = edit.previewHighlights(blocks, f.matches, f.at, LIT_MOST, preview?.links);
   }
 
   // Another file is shown on `side`: its find bar's matches are of it.
@@ -1117,6 +1153,7 @@ export default class FileEditor extends View {
     else { at = n - 1; while (at > 0 && f.matches[at].end > sel.start) at--; if (f.matches[at].end > sel.start) at = n - 1; }
     f.at = at;
     this.at(d, f.matches[at]);
+    this.indexPreviewMatches(d);
   }
 
   // The keyboard goes to the text, with the current match selected: there it shows. From the
@@ -1319,6 +1356,7 @@ export default class FileEditor extends View {
               cx.notify();
             });
           }
+          if (d.markdownPreview && kind !== "markdown") this.clearMarkdown(d, cx);
           d.kind = kind; d.markdown = kind === "markdown";
           if (!kind) d.preview = false;
         }
@@ -1593,23 +1631,49 @@ export default class FileEditor extends View {
   // side: what is selected there is not a place in a preview to go back from, and the matches
   // lit are those of the find bar over the text, while the text is what its side shows.
   page(t, d, tab = d) {
-    const links = d.markdownSource === d.text ? d.markdownLinks : null;
-    let view = TextView.markdown(`fe-md-${tab.n}`, links?.text ?? d.text).raw_html(false).selectable(true);
+    const preview = d.markdownPreview?.source === d.text ? d.markdownPreview : null;
+    const links = preview?.links;
+    const source = links?.text ?? d.text;
+    const blocks = preview?.blocks;
+    if (!blocks) return this.markdownText(t, d, tab, links, { text: source, start: 0, end: source.length });
+    return v_flex().id(`fe-md-page-${tab.n}`).w_full().min_w(0).gap(8)
+      .on_size_change((size, cx) => {
+        const width = Math.floor(size.width / (settings().zoom || 1));
+        if (width > 0 && width !== tab.markdownWidth) { tab.markdownWidth = width; cx.notify(); }
+      })
+      .children(blocks.map(block => {
+        if (block.type === "text") return this.markdownText(t, d, tab, links, block).scrollable(false);
+        const media = mediaFor(d, block.path);
+        const label = block.alt || block.path;
+        const figure = div().id(`fe-md-figure-${tab.n}-${block.start}`).min_w(0).flex_none();
+        if (!media) return figure.text_color(t.muted).child(label);
+        if (media.error) return figure.child(h_flex().gap(8).items_center()
+          .child(div().text_color(t.muted).child(label + " — " + media.error))
+          .when(media.retryable, el => el.child(this.button(t, `fe-md-retry-${tab.n}-${block.start}`, "Retry",
+            "Reload this image", cx => retryMedia(d, block.path, cx)))));
+        const natural = Math.min(media.width, media.displayWidth);
+        const width = Math.min(tab.markdownWidth || 600, natural);
+        const height = width * media.displayHeight / media.displayWidth;
+        return figure.child(image(media.asset).w(width).h(height)).tooltip(label);
+      }));
+  }
+
+  markdownText(t, d, tab, links, block) {
+    const { text, start, end, prefixLength = 0 } = block;
+    const original = pos => {
+      const offset = Math.max(start, Math.min(end, start + pos - prefixLength));
+      return links?.source(offset) ?? offset;
+    };
+    let view = TextView.markdown(`fe-md-${tab.n}-${start}`, text).raw_html(false).selectable(true);
     if (tab === d) view = view.on_selection_change(s => {
-      if (!this.docs.includes(d)) return;
-      d.place = s?.range ? { start: links?.source(s.range.start) ?? s.range.start, end: links?.source(s.range.end) ?? s.range.end } : null;
+      if (!this.docs.includes(d) || !d.preview) return;
+      d.place = s?.range ? { start: original(s.range.start), end: original(s.range.end) } : null;
       d.picked = s?.text ?? "";
     });
-    const f = d.side.find;
-    if (!f.open || f.error || !d.side.query.value() || !this.shown(d)) return view;
-    const n = Math.min(f.matches.length, LIT_MOST);
-    const light = (m, color) => {
-      const start = links?.start(m.start) ?? m.start, end = links?.end(m.end) ?? m.end;
-      if (end > start) view = view.highlight_range(start, end, color);
-    };
-    for (let i = 0; i < n; i++) if (i !== f.at) light(f.matches[i], t.selection);
-    const m = f.matches[f.at];
-    if (m) light(m, tint(t.ansi3, "66"));
+    if (d.side.find.open && this.shown(d)) for (const mark of d.side.find.highlights?.get(start) ?? []) {
+      const color = mark.active ? tint(t.ansi3, "66") : t.selection;
+      view = view.highlight_range(prefixLength + mark.start - start, prefixLength + mark.end - start, color);
+    }
     return view;
   }
 

@@ -10,6 +10,12 @@
       "words": "markdown csv svg html render toggle"
     },
     {
+      "title": "Editor: Refresh Preview",
+      "command": "file-editor.refresh-preview",
+      "group": "Editor",
+      "words": "reload markdown image"
+    },
+    {
       "title": "Editor: Open HTML in Browser",
       "command": "file-editor.open-browser",
       "group": "Editor",
