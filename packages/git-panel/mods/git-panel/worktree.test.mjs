@@ -33,21 +33,23 @@ function fixture(t) {
   run("init", "-qb", "main");
   run("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Initial", "--allow-empty");
   run("worktree", "add", "-qb", "topic", chosen);
-  // The folders as Git and the shell name them. On Windows those are not the paths they were
-  // made under (forward slashes, no short names), and the panel shows Git's.
+  // The folders as Git names them. On Windows those are not the paths they were made under
+  // (forward slashes, no short names), and the panel shows and watches Git's: the shell's own
+  // name for the common folder there (/c/Users/...) is one Herdr can't watch.
   const said = (command, args, cwd) => {
     const r = exec(command, args, { cwd, on: "test-machine" });
     assert.equal(r.code, 0, r.stderr);
     return r.stdout.trim();
   };
-  const common = said("sh", ["-c", "unset CDPATH; cd -P ./.git && pwd -P"], root);
   chosen = said("git", ["rev-parse", "--show-toplevel"], chosen);
   root = said("git", ["rev-parse", "--show-toplevel"], root);
+  const common = `${root}/.git`;
   return { root, chosen, common, run, exec };
 }
 
 function selected(root, chosen, exec) {
-  const ops = functionsFrom(source("git-guard"), { exec }, ["probe", "guard"]);
+  // sh.js's `sh`, as git-guard imports it.
+  const ops = functionsFrom(source("git-guard"), { exec, sh: (args, options) => exec("sh", args, options) }, ["probe", "guard"]);
   const panel = view(source("main"), { ops, git, exec, lanes });
   Object.assign(panel, {
     pin: { cwd: root, on: "test-machine" }, input: { value: () => "" }, drafts: new Map(),

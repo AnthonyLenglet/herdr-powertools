@@ -2,6 +2,7 @@
 
 import { exec, shared, setShared } from "herdr";
 import * as match from "./match.js";
+import { sh } from "./sh.js";
 
 // How long a listing may take, and the most it may say, in bytes.
 const TIMEOUT = 10000, BYTES = 4000000;
@@ -22,14 +23,14 @@ const LIST = `command -v rg >/dev/null 2>&1 || exit 127
 n=$1; c=$2; shift 2
 if top=$(git rev-parse --show-toplevel 2>/dev/null); then pre=$(git rev-parse --show-prefix 2>/dev/null); cd "$top" || exit 1; else top=; pre=; fi
 narrow() { if [ $# -eq 0 ]; then cat; else p=$1; shift; rg --ignore-case --no-line-number --no-filename --color never --regexp "$p" - | narrow "$@"; fi; }
-{ printf '%s\\n%s\\n' "$top" "$pre"; rg --files --hidden --glob '!.git' ./ 2>/dev/null | narrow "$@" | head -n "$n" | LC_ALL=C sort; echo; } | head -c "$c"`;
+{ printf '%s\\n%s\\n' "$top" "$pre"; rg --files --hidden --glob '!.git' --path-separator / ./ 2>/dev/null | narrow "$@" | head -n "$n" | LC_ALL=C sort; echo; } | head -c "$c"`;
 
 // Lists the files of the project the folder `cwd` is in, on the machine `on`: those that match
 // every one of `patterns`, all of them with none. Resolves with what match.read() gives, or
 // with { error }.
 export async function list(cwd, on, patterns = []) {
   let done;
-  try { done = await exec("sh", ["-c", LIST, "go-to-file", String(match.MOST + 1), String(BYTES), ...patterns], { cwd, on, timeout: TIMEOUT }); }
+  try { done = await sh(["-c", LIST, "go-to-file", String(match.MOST + 1), String(BYTES), ...patterns], { cwd, on, timeout: TIMEOUT }); }
   catch (e) {
     const said = String(e?.message ?? e);
     return { error: /tim(ed|e) ?out/i.test(said) ? "Listing the files took too long" : said };

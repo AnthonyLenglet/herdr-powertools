@@ -81,7 +81,9 @@ const flat = (s) => s.replace(/[\t\r\n]/g, " ");
 // Herdr's script engine is slow, and this runs for every search: a record is decoded only when
 // it is a match, and what a row shows of its line is worked out when the row is drawn
 // (pieces()). The summary, ripgrep's last record, says the answer is whole.
-export function parse(out, fallback = null, most = MOST) {
+// `windows`: ripgrep ran on Windows, where its JSON paths have `\` between their parts
+// (`--path-separator` doesn't reach them): made `/`, as everywhere else here.
+export function parse(out, fallback = null, most = MOST, windows = false) {
   const files = new Map();
   let count = 0, capped = false, whole = false;
   for (let at = 0; at < out.length; ) {
@@ -101,7 +103,8 @@ export function parse(out, fallback = null, most = MOST) {
     const d = r.data ?? {}, text = d.lines?.text, raw = d.path?.text;
     // A line or a path that is not UTF-8 comes as bytes: not text to show or to replace.
     if (typeof text !== "string" || typeof raw !== "string" || !Array.isArray(d.submatches)) continue;
-    const path = raw.startsWith("./") ? raw.slice(2) : raw;
+    const named = windows ? raw.replaceAll("\\", "/") : raw;
+    const path = named.startsWith("./") ? named.slice(2) : named;
     const body = text.endsWith("\n") ? text.slice(0, -1) : text;
     const subs = d.submatches.filter((s) => s.end > s.start);
     if (!subs.length) continue;

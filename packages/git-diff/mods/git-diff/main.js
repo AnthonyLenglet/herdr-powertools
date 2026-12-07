@@ -30,7 +30,8 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, run, shared, setShared, nextCommand, checking, window as app } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, props, openOverlay, run, shared, setShared, nextCommand, checking, appHome, window as app } from "herdr";
+import { mkdir, unlink, writeFile } from "fs/promises";
 import * as diff from "./diff.js";
 import * as history from "./history.js";
 import * as review from "./review.js";
@@ -39,6 +40,7 @@ import * as wrap from "./wrap.js";
 import { guard } from "./git-guard.js";
 import FilePicker, { FILE_PICK } from "./file-picker.js";
 import ReviewNotes from "./notes.js";
+import { needsGit, sh } from "./sh.js";
 
 const MOD = "git-diff";
 // The pane's name: a mod pane's own title is its folder's name.
@@ -57,6 +59,9 @@ const patchArgs = (range, context, path) => [...PATCH, `-U${context}`, ...range,
 const renamedArgs = (range, context, from, path) => [...PATCH.filter((a) => a !== "--no-renames"), "-M", `-U${context}`, ...range, "--", from, path];
 // These scripts take data as arguments on the checkout's machine.
 const APPLY = 'patch=$1; shift; printf "%s" "$patch" | git -c apply.ignoreWhitespace=no apply --cached --whitespace=nowarn "$@" -';
+// On Windows a whole command line is at most 32,767 characters, which a big hunk outgrows: there
+// the hunk goes in a file of the app's, which git reads.
+const APPLY_FILE = 'f=$1; shift; git -c apply.ignoreWhitespace=no apply --cached --whitespace=nowarn "$@" - < "$f"';
 const READ_CONTEXT = `git cat-file blob "$1" | LC_ALL=C awk -v first="$2" -v last="$3" 'NR >= first {print substr($0, 1, 8004)} NR == last {exit}'`;
 const INDEX_CHANGED = "git-panel.index-changed";
 const staging = new Set();
@@ -593,7 +598,7 @@ export default class GitDiff extends View {
     this.gapBusy = { doc, hunk: row.hunk };
     cx.spawn(async (cx) => {
       try {
-        const result = await exec("sh", ["-c", READ_CONTEXT, "git-diff-context", doc.oldBlob, String(first), String(last)], { cwd: req.root, on: req.on });
+        const result = await sh(["-c", READ_CONTEXT, "git-diff-context", doc.oldBlob, String(first), String(last)], { cwd: req.root, on: req.on });
         const lines = result.stdout.replace(/\n$/, "").split("\n");
         if (result.code !== 0 || lines.length !== count) throw new Error("Could not read the unchanged lines from Git.");
         if (this.doc !== doc || this.req !== req) return;
@@ -625,7 +630,15 @@ export default class GitDiff extends View {
         if (why) throw new Error(why);
         const now = await git(patchArgs(staged ? ["--cached"] : [], CONTEXT, cur.path));
         if (now.code !== 0 || now.stdout !== stage.raw) throw new Error("The file changed. Review the refreshed diff and try again.");
-        const result = await exec("sh", ["-c", APPLY, "git-diff-apply", patch, ...(staged ? ["--reverse"] : [])], { cwd: req.root, on: req.on });
+        const reverse = staged ? ["--reverse"] : [];
+        let result;
+        if (needsGit(req.on)) {
+          const dir = `${appHome()}/data/git-diff`, file = `${dir}/hunk-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.patch`;
+          await mkdir(dir, { recursive: true });
+          await writeFile(file, patch);
+          try { result = await sh(["-c", APPLY_FILE, "git-diff-apply", file, ...reverse], { cwd: req.root, on: req.on }); }
+          finally { await unlink(file).catch(() => {}); }
+        } else result = await sh(["-c", APPLY, "git-diff-apply", patch, ...reverse], { cwd: req.root, on: req.on });
         if (result.code !== 0) throw new Error(result.stderr.trim() || "Git could not apply the hunk to the index.");
         setShared(INDEX_CHANGED, { root: req.root, on: req.on, at: Date.now() });
       } catch (e) {

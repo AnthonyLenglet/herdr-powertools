@@ -35,6 +35,7 @@
 import { exec, shared, setShared, home } from "herdr";
 import { READ, parseStatus } from "./git.js";
 import { guard, probe } from "./git-guard.js";
+import { sh } from "./sh.js";
 export { probe };
 
 const KEY = "git-panel.request";
@@ -65,14 +66,21 @@ export function take(mine) {
 // uploaded files (`uploads`: half a million of them in one WordPress site here, five seconds
 // to walk). The script has no values in it: the folder and the depth are its arguments.
 const BELOW = 'find "$1" -maxdepth "$2" \\( -name node_modules -o -name .venv -o -name venv -o -name target -o -name vendor -o -name uploads -o -name Library -o -name .cache -o -name .Trash \\) -prune -o -name .git -print -prune 2>/dev/null | head -n 80';
-// A folder that is not searched: a home folder, or the top of the disk, is too much to read.
-const tooWide = (dir) => dir === "/" || dir === home() || /^\/(Users|home)\/[^/]+\/?$/.test(dir) || dir === "/root";
+// A folder that is not searched: a home folder, or the top of a disk, is too much to read.
+// On Windows that is a drive (`C:`), `C:/Users/<name>` or a share (`//server/share`). Compared
+// with `/` between the parts, no `/` at the end, in lower case.
+const plain = (p) => p.replace(/\\/g, "/").replace(/(.)\/+$/, "$1").toLowerCase();
+const tooWide = (dir) => {
+  const d = plain(dir);
+  return d === "/" || d === "/root" || d === plain(home() ?? "") || /^\/(users|home)\/[^/]+$/.test(d)
+    || /^[a-z]:(\/users\/[^/]+)?$/.test(d) || /^\/\/[^/]+(\/[^/]+)?$/.test(d);
+};
 
 // The repositories inside `dir` (not `dir` itself), as their top folders, sorted.
 export async function below(dir, on, depth) {
   if (tooWide(dir)) return [];
   try {
-    const r = await exec("sh", ["-c", BELOW, "git-panel", dir, String(depth)], { on, timeout: 10000 });
+    const r = await sh(["-c", BELOW, "git-panel", dir, String(depth)], { on, timeout: 10000 });
     return r.stdout.split("\n").filter((l) => l.endsWith("/.git")).map((l) => l.slice(0, -5)).filter((d) => d && d !== dir).sort();
   } catch { return []; }
 }

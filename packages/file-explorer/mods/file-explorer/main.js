@@ -21,6 +21,7 @@ import Confirm from "./confirm.js";
 import { fileIcon, folderIcon } from "./icons.js";
 import * as ops from "./ops.js";
 import { formatShortcut } from "./shortcut.js";
+import { sh } from "./sh.js";
 
 const MOD = "file-explorer";
 // The mod that shows a file, one pane a tab, and what it reads in shared state (its header).
@@ -63,7 +64,7 @@ const markColor = (t, mark) => (mark === "A" ? t.ansi2 : mark === "D" || mark ==
 // What went wrong, as a toast's title.
 function failed(r) {
   if (r.op === "clip") return "Couldn't copy it to the clipboard";
-  if (r.op === "trash") return "Couldn't move it to the Trash";
+  if (r.op === "trash") return `Couldn't move it to the ${ops.trashName()}`;
   if (r.op === "copy") return "Couldn't duplicate it";
   if (r.op === "make") return `Couldn't create the ${r.dir ? "folder" : "file"}`;
   if (r.op === "restore") return "Couldn't put it back";
@@ -144,7 +145,7 @@ async function directory(path, on) {
     done
     test -d "$1"`;
   let r;
-  try { r = await exec("sh", ["-c", script, "files", path], { on }); }
+  try { r = await sh(["-c", script, "files", path], { on }); }
   catch (e) {
     if (on && String(e).includes("cannot start sh: program not found")) return windowsDirectory();
     throw e;
@@ -459,7 +460,7 @@ export default class Files extends View {
         notify({ title: done.title ?? failed(r), body: done.error, level: "error" });
         if (!quiet && !r.undo && turn === this.turn) this.last = before;
       }
-      else if (r.op === "clip") notify({ title: `Copied “${ops.base(r.from)}”`, body: "Paste it in Finder, or in a folder here" });
+      else if (r.op === "clip") notify({ title: `Copied “${ops.base(r.from)}”`, body: `Paste it in ${ops.filesApp()}, or in a folder here` });
       else if (!quiet) {
         if (r.root === this.root && (r.on ?? null) === (this.on ?? null)) {
           if (r.op === "move") this.moved(r.from, r.to); else if (r.op === "trash") this.gone(r.from);
@@ -483,16 +484,16 @@ export default class Files extends View {
     });
   }
 
-  // Copies files from elsewhere on this Mac into the folder `r.to`: the ones dropped from Finder
-  // (`r.sources`), the ones on the clipboard ("paste"), or the ones picked in the system's file
-  // picker ("pick"). Each keeps its name, and is refused if taken.
+  // Copies files from elsewhere on this computer into the folder `r.to`: the ones dropped from
+  // Finder or File Explorer (`r.sources`), the ones on the clipboard ("paste"), or the ones picked
+  // in the system's file picker ("pick"). Each keeps its name, and is refused if taken.
   bring(r, cx) {
     cx.spawn(async cx => {
       let sources = r.sources ?? [];
       if (r.op === "paste") {
         const got = await ops.clipboardFiles();
         if (got.error) return notify({ title: "Couldn't paste", body: got.error, level: "error" });
-        if (!got.paths.length) return notify({ title: "Nothing to paste", body: "The clipboard holds no files: copy some in Finder first" });
+        if (!got.paths.length) return notify({ title: "Nothing to paste", body: `The clipboard holds no files: copy some in ${ops.filesApp()} first` });
         sources = got.paths;
       }
       if (r.op === "pick") {
@@ -511,7 +512,8 @@ export default class Files extends View {
       this.last = null;
       for (const source of sources) {
         const done = await ops.perform({ op: "add", root: r.root, on: r.on, to: r.to, source });
-        if (done.error) missed.push({ name: ops.base(source), error: done.error }); else made.push(done.name);
+        // A file from File Explorer has `\` between its parts: `base` looks for `/`.
+        if (done.error) missed.push({ name: ops.base(ops.slashes(source)), error: done.error }); else made.push(done.name);
       }
       if (made.length) {
         // The folder that took them opens, so they are seen.
