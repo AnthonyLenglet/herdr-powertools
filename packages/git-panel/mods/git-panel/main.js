@@ -1233,10 +1233,9 @@ export default class GitPanel extends View {
       menu: () => this.menu({ kind: "stash", ref: s.ref, sha: s.sha, subject: s.subject }),
     }));
     // The mouse's back button goes back to the graph.
-    return div().id("git-refs-view").flex_1().min_h(0).relative()
+    return v_flex().id("git-refs").flex_1().min_h(0).overflow_y_scrollbar().p(6)
       .on_mouse_down("back", (_e, cx) => { this.setView("graph"); cx.notify(); })
-      .child(v_flex().id("git-refs").absolute().inset_0().overflow_y_scroll().p(6).children(out))
-      .child(Scrollbar.vertical("git-refs").absolute().inset_0());
+      .children(out);
   }
 
   // One file of a list in the detail: its mark, its name, its folder, and how much changed.
